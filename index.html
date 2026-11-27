@@ -6275,7 +6275,7 @@ function mkLoop(ty) {
 function monVoice(ty, wx, rep) {
     if (!AC || !DST) return;
     var gl = ty > 1000 && ty < 2000, bs = ty >= 2000 ? 2000 : (gl ? ty - 1000 : ty), n = AC.currentTime, d = Math.abs((wx == null ? p.x : wx) - p.x), vol = Math.max(.2, Math.min(1, 1.1 - d / 1600)), out = AC.createGain(), pf = rep ? .6 : 1;
-    out.gain.value = vol * .55; out.connect(DST);
+    out.gain.value = vol * (bs === 130 ? 1.1 : .55); out.connect(DST); // рёв А-130 громче всех
     function tn(type, f0, f1, t0, du, v, att) { var o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0 * pf, n + t0); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * pf), n + t0 + du); g.gain.setValueAtTime(.0001, n + t0); g.gain.exponentialRampToValueAtTime(v, n + t0 + (att || .02)); g.gain.exponentialRampToValueAtTime(.001, n + t0 + du); o.connect(g); g.connect(out); o.start(n + t0); o.stop(n + t0 + du + .05); }
     function nz(type, f0, f1, t0, du, v, q) { var sr = nzSrc(du), f = AC.createBiquadFilter(), g = AC.createGain(); f.type = type; f.Q.value = q || 1; f.frequency.setValueAtTime(f0, n + t0); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), n + t0 + du); g.gain.setValueAtTime(v, n + t0); g.gain.exponentialRampToValueAtTime(.001, n + t0 + du); sr.connect(f); f.connect(g); g.connect(out); sr.start(n + t0); }
     var j;
@@ -6384,17 +6384,18 @@ function syncMonSnd() {
         var on = running && alive && !paused && !inMenu, t = AC.currentTime;
         try { if (on) bSound(); else bSilence(); } catch (e) { }
         sndStamp++;
-        // рёв А-130 заглушает прочие зацикленные звуки (кроме А-120/А-200 и их X-вариаций — они идут разово, мимо этой петли)
+        // рёв А-130 ОЧЕНЬ громкий и заглушает прочие зацикленные звуки почти в ноль
+        // (кроме А-120/А-200 и их X-вариаций — они идут разово, мимо этой петли)
         var sl = 0;
         if (on)
             mons.forEach(function (m) {
                 if (m.ty !== 130)
                     return;
                 var sd = Math.abs(m.x - p.x);
-                if (sd < 1500)
-                    sl = Math.max(sl, 1 - sd / 1500);
+                if (sd < 2400)
+                    sl = Math.max(sl, 1 - sd / 2400);
             });
-        var duck = 1 - .8 * sl;
+        var duck = Math.max(0, 1 - 1.05 * sl);
         if (on)
             mons.forEach(function (m) {
                 if (m.ty !== 10 && m.ty !== 35 && m.ty !== 60 && m.ty !== 130)
@@ -6405,10 +6406,10 @@ function syncMonSnd() {
                 var d = Math.abs(m.x - p.x), v = Math.max(0, 1 - d / 1600);
                 v *= v;
                 if (m.ty === 130)
-                    v = .45 + .55 * v; // рёв слышен всегда, громко
+                    v = .85 + .55 * v; // рёв слышен всегда и очень громко
                 else
                     v *= duck;
-                var lvl = m.ty === 60 ? .9 : m.ty === 35 ? .45 : m.ty === 130 ? .95 : .55;
+                var lvl = m.ty === 60 ? .9 : m.ty === 35 ? .45 : m.ty === 130 ? 1.6 : .55;
                 m._s.g.gain.setTargetAtTime(v * (m.gr ? Math.max(0, 1 - Math.max(0, m.gr.t) / .6) : 1) * lvl, t, .05);
                 if (m._s.pn)
                     m._s.pn.pan.setTargetAtTime(Math.max(-1, Math.min(1, (m.x - p.x) / 600)), t, .05);
@@ -7369,6 +7370,7 @@ function queueSpawns(i, from, no95) {
 function spawnA235(from) {
         if (a235 || !alive)
             return;
+        kill130(true); // А-235 убивает А-130
         var dir = p.dir || 1;
         a235 = { x: (from !== undefined ? from : p.x - 320), v: 70, mad: 0, madT: 0, chaosT: 0, chaosDir: 0, debris: [], bornRoom: room, t: 0 };
         see(235);
@@ -7707,31 +7709,28 @@ function upd130(m, dt) {
             m.cd -= dt;
         if (m.spent > 0)
             m.spent -= dt;
-        var base = (p.vx > 5 ? p.vx : 190) * 1.015; // всегда на 1.5% быстрее игрока
+        // А-130 НЕ преследует игрока и НЕ наносит урон.
+        // Он реагирует только на свет фонарика: есть свет — идёт на него, нет — едва дрейфует.
         var lit = fl.on && fl.b > 0 && !p.hid;
         m.rage += ((lit ? 1 : 0) - m.rage) * Math.min(1, dt * 2.2);
         if (m.knock > 0) {
             m.knock -= dt;
-            m.x -= m.dir * m.v * 1.5 * dt; // отскок после удара смолой
+            m.x -= m.dir * m.v * 1.5 * dt;
+        }
+        else if (lit) {
+            m.dir = p.x >= m.x ? 1 : -1;   // идёт на источник света (фонарик у игрока)
+            m.v = 150 * (1 + .2 * m.rage);
+            m.x += m.dir * m.v * dt;
         }
         else {
-            m.dir = p.x >= m.x ? 1 : -1;
-            m.v = base * (1 + .14 * m.rage) * (m.spent > 0 ? .3 : (p.hid ? .55 : 1));
+            m.dir = m.dir || 1;            // без света — просто медленно бродит
+            m.v = 24;
             m.x += m.dir * m.v * dt;
         }
         if (Math.random() < dt * .5)
             monVoice(130, m.x);
         if (lit && Math.random() < dt * 3)
             ffl = Math.max(ffl, .3);
-        if (!p.hid && !adm.imm && !(p.dsh > 0) && m.cd <= 0 && Math.abs(m.x - p.x) < m.w * .5 + 12) {
-            m.cd = 2.2;
-            m.knock = .7;
-            m.spent = 1.6;
-            m.dir = p.x > m.x ? -1 : 1;
-            ffl = Math.max(ffl, 1);
-            hurt(12, mlab(130));
-            return true;
-        }
         if (p.hid)
             m.hid += dt;
         else
@@ -7740,6 +7739,21 @@ function upd130(m, dt) {
             return false; // потерял след
         if (m.x < -700 || m.x > REnd(firstClosed()) + 1200)
             return false;
+        return true;
+    }
+// гибель А-130 от сильных монстров (А-175/А-200/А-235/А-250 и их X-версий)
+function kill130(replace) {
+        var had = false, i;
+        for (i = mons.length - 1; i >= 0; i--)
+            if (mons[i].ty === 130) { mons.splice(i, 1); had = true; }
+        for (i = pend.length - 1; i >= 0; i--)
+            if (pend[i].ty === 130) { pend.splice(i, 1); had = true; }
+        if (!had) return false;
+        boom175(0, .5);
+        vib([60, 30, 120]);
+        ffl = Math.max(ffl, 1);
+        // после смерти А-130, если комната А-130 уже пройдена, появляется его искажённая версия
+        if (replace && RAt(p.x) > 130) spawnAX130();
         return true;
     }
 function spawnAX130(from) {
@@ -8003,6 +8017,7 @@ function f175k() { if (!m175 || m175.X) return 1; if (m175.ph === 'fly') return 
 function spawn175(X) {
         if (m175)
             return;
+        kill130(true); // А-175 (и его X-версия) убивает А-130
         var ri = RAt(p.x), fc = firstClosed(), sx = Math.max(RX(ri + 3), REnd(fc)) + R * .5;
         for (var g = ri; g <= ri + 5; g++)
             gen(g);
@@ -8308,6 +8323,7 @@ function thump200(dist) {
 function spawn200() {
         if (m200 || m175)
             return;
+        kill130(true); // А-200 убивает А-130
         L200.n++;
         var h = L200.n, ri = RAt(p.x), fc = firstClosed(), tr = Math.max(ri + 1, fc + 1), sx = tr * R + R * .5;
         for (var g = Math.max(0, ri - 1); g <= tr + 1; g++)
@@ -8473,6 +8489,7 @@ function clot200(c, x, y, T, k) {
 function spawnX200() {
         if (mx2 || m175 || m200)
             return;
+        kill130(true); // А(X)-200 убивает А-130
         var ri = RAt(p.x), fc = firstClosed(), sx = Math.max(RX(ri + 3), REnd(fc)) + R * .5, i;
         for (var g = Math.max(0, ri - 1); g <= ri + 5; g++)
             gen(g);
@@ -17707,9 +17724,9 @@ function besDraw(c, id, col, r) {
         case 130: besGlow(c, 128, 132, 130, '#5a2d8a', .35); besSpr(c, 130, 128, 170, 1.5); break;
         case 100: besSpr(c, 100, 120, 190, 1.5); break;
         case 250:
-            besGlow(c, 128, 130, 130, '#c9d6c0', .25);
-            besSpr(c, -1, 112, 214, 2.7);
-            for (i = 0; i < 16; i++) { x = r() * 256; y = r() * 150; c.fillStyle = 'rgba(210,235,200,.85)'; c.beginPath(); c.ellipse(x, y, 4 + r() * 4, 2.5 + r() * 2, 0, 0, 7); c.fill(); c.fillStyle = '#050805'; c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.fill(); }
+            // настоящий А-250 — это лицо из чёрных ртов и глаз (как в игре), а не общий спрайт
+            besGlow(c, 128, 128, 145, '#c9d6c0', .3);
+            paintFace250(c, 128, 128, 98, face250(), 1);
             break;
         case 0:
             besGlow(c, 128, 110, 150, '#ff1a1a', .18);
@@ -19487,6 +19504,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     // ---------- поведение ----------
     function spawn250() {
         if (m250 || m175 || m200 || mx2) return;
+        kill130(true); // А-250 убивает А-130
         var ri = RAt(p.x), fc = firstClosed(), nd = Math.min(6, 290 - fc), i, g;
         if (nd < 1) return;
         for (g = Math.max(0, ri - 1); g <= fc + nd + 2; g++)
