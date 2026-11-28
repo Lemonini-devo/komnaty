@@ -4987,51 +4987,54 @@ function axGlitch(c, k, lim) {
             catch (e) { }
         }
         c.globalAlpha = 1;
-        for (i = 0; i < 8 + Math.floor(k * 10); i++) {
-            c.globalAlpha = .35 + Math.random() * .6;
-            c.fillStyle = Math.random() < .4 ? '#000' : (Math.random() < .5 ? '#ff00c8' : '#00e5ff');
-            c.fillRect(Math.random() * W * .6, Math.random() * H, W * (.15 + Math.random() * .85), (1 + Math.random() * 16) * S);
+        // цветные срезы во всю ширину с покадровым рандомом альфы мигали как строб — теперь короче,
+        // тусклее и без рандома альфы (она плавно дышит по индексу полосы).
+        for (i = 0; i < 5 + Math.floor(k * 5); i++) {
+            c.globalAlpha = .16 + .1 * Math.abs(Math.sin(i * 1.7 + tt * .5));
+            c.fillStyle = Math.random() < .6 ? '#000' : (Math.random() < .5 ? '#ff00c8' : '#00e5ff');
+            c.fillRect(Math.random() * W * .6, Math.random() * H, W * (.1 + Math.random() * .35), (1 + Math.random() * 8) * S);
         }
         c.globalCompositeOperation = 'difference';
-        for (i = 0; i < 3 + Math.floor(k * 4); i++) {
-            if (Math.random() < .45)
+        for (i = 0; i < 2 + Math.floor(k * 2); i++) {
+            if (Math.random() < .5)
                 continue;
-            c.globalAlpha = .5 + Math.random() * .5;
+            c.globalAlpha = .3;
             c.fillStyle = Math.random() < .5 ? '#fff' : '#ff00c8';
-            c.fillRect(Math.random() * W * .8, Math.random() * H, W * (.1 + Math.random() * .4), H * (.03 + Math.random() * .25));
+            c.fillRect(Math.random() * W * .8, Math.random() * H, W * (.06 + Math.random() * .18), H * (.02 + Math.random() * .1));
         }
         c.globalCompositeOperation = 'source-over';
-        c.globalAlpha = .5;
+        // «скан-линии» раньше ползли на ~12 Гц и половина строк мигала каждый кадр — убрали это мерцание.
+        c.globalAlpha = .16;
         c.fillStyle = '#000';
-        for (i = 0; i < Math.floor(H / 5); i++) {
-            if (Math.random() < .5)
-                c.fillRect(0, i * 5 + (tt * 60 % 5), W, 2);
-        }
+        for (i = 0; i < Math.floor(H / 5); i++)
+            c.fillRect(0, i * 5 + (tt * 8 % 5), W, 2);
         c.restore();
     }
 function axBlast(c, p2) {
-        // жёсткие вспышки: инверсия, чёрные кадры, цветные блоки
+        // жёсткие вспышки: инверсия, чёрные кадры, цветные блоки.
+        // Раньше при p2=1 инверсия срабатывала ~28%/кадр, а чёрный кадр ~30%/кадр — почти каждый второй
+        // кадр на весь экран шла вспышка (десятки Гц) — вот это и была «эпилепсия». Теперь редко и мягче.
         var r = Math.random();
-        if (r < .28 * p2) {
+        if (r < .05 * p2) {
             c.save();
             c.globalCompositeOperation = 'difference';
-            c.globalAlpha = .95;
+            c.globalAlpha = .32;
             c.fillStyle = '#fff';
             c.fillRect(0, 0, W, H);
             c.restore();
         }
-        else if (r < .58 * p2) {
+        else if (r < .12 * p2) {
             c.save();
-            c.globalAlpha = .97;
+            c.globalAlpha = .42;
             c.fillStyle = '#000';
             c.fillRect(0, 0, W, H);
             c.restore();
         }
         c.save();
-        for (var i = 0; i < 10; i++) {
-            c.globalAlpha = .5 + Math.random() * .5;
-            c.fillStyle = ['#ff00c8', '#00e5ff', '#000', '#fff', '#ff1a1a'][Math.floor(Math.random() * 5)];
-            c.fillRect(Math.random() * W, Math.random() * H, W * (.1 + Math.random() * .6), H * (.01 + Math.random() * .12));
+        for (var i = 0; i < 6; i++) {
+            c.globalAlpha = .3;
+            c.fillStyle = ['#ff00c8', '#00e5ff', '#000', '#000'][Math.floor(Math.random() * 4)];
+            c.fillRect(Math.random() * W, Math.random() * H, W * (.08 + Math.random() * .4), H * (.008 + Math.random() * .07));
         }
         c.restore();
     }
@@ -14089,9 +14092,10 @@ function drawA235() {
             ctx.stroke();
         }
         if (m.mad > .25) {
-            ctx.globalAlpha = m.mad * .18;
+            // белые полосы на всю ширину: приглушены (были заметно ярче и мигали)
+            ctx.globalAlpha = m.mad * .09;
             ctx.fillStyle = '#fff';
-            for (var g = 0; g < 4; g++)
+            for (var g = 0; g < 3; g++)
                 ctx.fillRect(0, Math.random() * H, W, 1 + Math.random() * 3 * S);
         }
         ctx.restore();
@@ -14809,12 +14813,13 @@ function drawA200() {
         if (m.fl > .02 && g >= 1) {
             c.save();
             var fa = m.fl;
-            c.globalAlpha = Math.min(.3, fa * .3);
+            // полноэкранный чёрный кадр и яркие полосы при пролёте — снижены, чтобы не стробило.
+            c.globalAlpha = Math.min(.16, fa * .16);
             c.fillStyle = '#000';
             c.fillRect(0, 0, W, H);
-            for (i = 0; i < 6 + g * 2; i++) {
-                var gy = Math.random() * H, gh = H * (.005 + Math.random() * .04);
-                c.globalAlpha = fa * .7;
+            for (i = 0; i < 3 + g; i++) {
+                var gy = Math.random() * H, gh = H * (.005 + Math.random() * .03);
+                c.globalAlpha = fa * .4;
                 c.fillStyle = ['#ff0050', '#00f0ff', '#fff', '#000'][Math.floor(Math.random() * 4)];
                 c.fillRect(Math.random() * W * .3, gy, W * (.3 + Math.random() * .7), gh);
             }
@@ -14934,21 +14939,23 @@ function drawX200fx() {
         // вспышка пролёта
         if (m.fl > .05) {
             c.save();
-            c.globalAlpha = Math.min(.9, m.fl * .9);
+            // чёрный кадр при пролёте раньше был .9 на весь экран — мягче, чтобы не стробило.
+            c.globalAlpha = Math.min(.4, m.fl * .45);
             c.fillStyle = '#000';
             c.fillRect(0, 0, W, H);
             c.restore();
-            axGlitch(c, 1.8, W < 700 ? 8 : 14);
-            axBlast(c, 1);
+            axGlitch(c, 1.3, W < 700 ? 8 : 14);
+            axBlast(c, .6);
         }
         axGlitch(c, .9, W < 700 ? 4 : 7);
-        if (Math.random() < .5) {
-            c.save();
-            c.globalAlpha = .1 + .2 * Math.random();
-            c.fillStyle = Math.random() < .5 ? '#ff00c8' : '#00e5ff';
-            c.fillRect(0, 0, W, H);
-            c.restore();
-        }
+        // раньше вся заливка выводилась через кадр (Math.random()<.5 на 60 Гц) и меняла цвет каждый
+        // кадр — это стробило весь экран на ~30 Гц. Теперь есть всегда, а «дыхание» и смену цвета
+        // задают медленные волны.
+        c.save();
+        c.globalAlpha = .07 + .05 * Math.sin(tt * 6.5) + .03 * Math.sin(tt * 2.7);
+        c.fillStyle = Math.sin(tt * 1.3) < 0 ? '#ff00c8' : '#00e5ff';
+        c.fillRect(0, 0, W, H);
+        c.restore();
         // еле заметная подпись шёпота
         if (m.cu > 0 && m.ct) {
             c.save();
@@ -16212,7 +16219,9 @@ function drawShield() {
             return;
         var c = ctx, x0 = X(p.x), y0 = floorY - 34 * S - ljy * S, i;
         if (p.shield > 0) {
-            var w = flW(), r = 34 * S * w, fk = Math.random() < .04 ? .5 : 1, pu = .5 + .5 * Math.sin(tt * 3.1);
+            // fk раньше был покадровым рандомом (Math.random()<.04 → провал в .5) — щит «мигал».
+            // теперь плавная волна небольшой глубины.
+            var w = flW(), r = 34 * S * w, fk = .9 + .1 * Math.sin(tt * 5.3), pu = .5 + .5 * Math.sin(tt * 3.1);
             c.save();
             c.globalCompositeOperation = 'lighter';
             var g = c.createRadialGradient(x0, y0, r * .35, x0, y0, r * 1.18);
@@ -16323,7 +16332,8 @@ function drawAX0() {
             return;
         var c = ctx, lx = X(p.x), ly = floorY - 34 * S, i, k = ax0.cap > 0 ? 1 : 0, gl = W < 700 ? 9 : 15;
         c.save();
-        var dim = (Math.random() < .06 ? .6 : .3 + .05 * Math.sin(tt * 2.3)) + k * .04;
+        // было покадровое «6% → тьма 0.6», из-за чего весь экран мигал светлее/темнее — убрали рандом.
+        var dim = .3 + .05 * Math.sin(tt * 2.3) + k * .04;
         c.fillStyle = 'rgba(0,0,0,' + Math.min(.7, dim) + ')';
         c.fillRect(0, 0, W, H);
         for (i = 0; i < 22; i++) {
@@ -16353,7 +16363,7 @@ function drawAX0() {
         c.restore();
         axGlitch(c, .45 + k * .2, Math.round(gl * .35));
         c.save();
-        c.globalAlpha = .05 + .1 * Math.random() + k * .06;
+        c.globalAlpha = .1 + .05 * Math.sin(tt * 7) + k * .06;
         c.fillStyle = Math.random() < .5 ? '#ff00c8' : '#00e5ff';
         c.fillRect(0, 0, W, H);
         c.restore();
@@ -16368,14 +16378,15 @@ function drawX120() {
             return;
         var c = ctx, k = Math.min(1, (10 - m.t) / 2);
         c.save();
-        c.globalAlpha = .1 + .18 * Math.random();
+        // покадровый рандом альфы заливал весь экран мигающим цветом — заменили на плавную волну.
+        c.globalAlpha = .12 + .08 * Math.sin(tt * 7) + .04 * Math.sin(tt * 3.1);
         c.fillStyle = Math.random() < .5 ? '#ff00c8' : '#00e5ff';
         c.fillRect(0, 0, W, H);
         c.restore();
         axGlitch(c, k, 6);
-        if (Math.random() < .12) {
+        if (Math.random() < .04) {
             c.save();
-            c.globalAlpha = .6;
+            c.globalAlpha = .4;
             c.fillStyle = '#000';
             c.fillRect(0, 0, W, H);
             c.restore();
@@ -16637,15 +16648,16 @@ function drawA95() {
             c.fillStyle = '#000';
             for (q2 = 0; q2 < ch; q2 += 4)
                 c.fillRect(0, q2, cw, 2);
+            // полноэкранная инверсия/чёрный кадр раньше срабатывали 14%/24% за кадр (≈10 Гц) — это стробило.
             var rr = Math.random();
-            if (rr < .14) {
+            if (rr < .05) {
                 c.globalCompositeOperation = 'difference';
-                c.globalAlpha = .95;
+                c.globalAlpha = .4;
                 c.fillStyle = '#fff';
                 c.fillRect(0, 0, cw, ch);
             }
-            else if (rr < .24) {
-                c.globalAlpha = .8;
+            else if (rr < .1) {
+                c.globalAlpha = .5;
                 c.fillStyle = '#000';
                 c.fillRect(0, 0, cw, ch);
             }
