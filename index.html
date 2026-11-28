@@ -20776,6 +20776,8 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     tw = lsGet('rr2_tw', 0);
     (function () { var d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); [msg, pz, trEl, admEl].forEach(function (el) { if (!el)
         return; Object.defineProperty(el, 'innerHTML', { get: function () { return d.get.call(this); }, set: function (v) { d.set.call(this, L_(v)); }, configurable: true }); }); })();
+    // PC = есть мышь/трекпад (а не тач). Определяем до первого показа меню.
+    var PC = matchMedia('(hover: hover) and (pointer: fine)').matches, khT;
     applyLang();
     intro();
     reset();
@@ -20856,9 +20858,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     bAct.addEventListener('pointerdown', function (e) { e.preventDefault(); act(); });
     document.getElementById('bf').addEventListener('pointerdown', function (e) { e.preventDefault(); ac(); if (alive) { if (dim) { toast('Фонарик здесь не работает'); } else fl.on = !fl.on; } });
     // ===== ПК-режим: мышь, полный экран, памятка клавиш =====
-    // PC = есть мышь/трекпад (а не тач). На таких устройствах мобильные экранные кнопки прячутся (CSS),
-    // вместо них — управление мышью и памятка клавиш.
-    var PC = matchMedia('(hover: hover) and (pointer: fine)').matches, khT;
+    // PC (есть мышь/трекпад) объявлен выше, до первого показа меню.
     if (PC) {
         // ЛКМ — действие (аналог кнопки «Действие»/клавиши E), ПКМ — фонарик (аналог 🔦/F)
         cv.addEventListener('mousedown', function (e) {
