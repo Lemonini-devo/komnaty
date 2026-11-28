@@ -59,7 +59,7 @@ button,.b,#msg b,#pz b,.sc i {
   contain:layout paint;
 }
 
-#hud,#stw,#hpw,#ctl,#pbtn {
+#hud,#stw,#hpw,#ctl,#pbtn,#fbtn {
   will-change:opacity;
 }
 
@@ -308,6 +308,63 @@ button,.b,#msg b,#pz b,.sc i {
   border-color:var(--acc);
 }
 
+/* ===== ПК-режим: кнопка фуллскрина и памятка клавиш ===== */
+#fbtn {
+  position:fixed;
+  right:62px;
+  top:calc(env(safe-area-inset-top,0px) + 54px);
+  min-width:40px;
+  height:40px;
+  font-size:18px;
+  opacity:.6;
+  display:none;
+}
+
+#khint {
+  position:fixed;
+  left:50%;
+  transform:translateX(-50%);
+  bottom:14px;
+  z-index:6;
+  display:none;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:6px 16px;
+  max-width:94vw;
+  padding:8px 16px;
+  border-radius:12px;
+  background:rgba(0,0,0,.6);
+  border:1px solid rgba(232,230,238,.12);
+  font-size:12px;
+  line-height:1.5;
+  opacity:0;
+  transition:opacity .5s;
+  pointer-events:none;
+  text-align:center;
+}
+
+#khint.show {
+  opacity:.8;
+}
+
+#khint b {
+  color:#ffd98a;
+  font-weight:700;
+}
+
+/* На устройствах с мышью/трекпадом мобильные кнопки не нужны */
+@media (hover:hover) and (pointer:fine) {
+  #ctl,
+  #jc {
+    display:none !important;
+  }
+
+  #fbtn,
+  #khint {
+    display:flex;
+  }
+}
+
 #msg {
   overflow-y:auto;
   overflow-x:hidden;
@@ -481,7 +538,7 @@ button,.b,#msg b,#pz b,.sc i {
   border-color:var(--acc);
 }
 
-#hud,#stw,#hpw,#ctl,#pbtn {
+#hud,#stw,#hpw,#ctl,#pbtn,#fbtn {
   transition:opacity .25s;
 }
 
@@ -700,8 +757,9 @@ button,.b,#msg b,#pz b,.sc i {
 <body>
 <canvas id="c"></canvas><div id="sub"></div><div id="toast"></div>
 <div id="hud"><span id="room">A-1</span><span id="info"></span></div>
-<div id="stw"><div id="stb"></div></div><div id="hpw"><div id="hpb"></div></div><span class="b" id="pbtn">⏸</span><div id="nzw"><div id="nzb"></div></div><div id="jc"><span class="b" id="bj">Прыжок</span><span class="b" id="bc">Приседание</span><span class="b" id="bd" style="display:none">Хлопушка</span><span class="b" id="bdash" style="display:none">Рывок</span><span class="b" id="bslow" style="display:none">Замедл.</span><span class="b" id="bheal" style="display:none">Лечение</span></div>
+<div id="stw"><div id="stb"></div></div><div id="hpw"><div id="hpb"></div></div><span class="b" id="pbtn">⏸</span><span class="b" id="fbtn" title="Полный экран">⛶</span><div id="nzw"><div id="nzb"></div></div><div id="jc"><span class="b" id="bj">Прыжок</span><span class="b" id="bc">Приседание</span><span class="b" id="bd" style="display:none">Хлопушка</span><span class="b" id="bdash" style="display:none">Рывок</span><span class="b" id="bslow" style="display:none">Замедл.</span><span class="b" id="bheal" style="display:none">Лечение</span></div>
 <div id="ctl"><div><span class="b" id="bl">◀</span><span class="b" id="br">▶</span><span class="b" id="bf">🔦</span><span class="b" id="bs">»</span></div><span class="b" id="act">Действие</span></div>
+<div id="khint"><span><b>WASD</b>/стрелки — идти</span><span><b>Space</b> — прыжок</span><span><b>Shift</b> — бег</span><span><b>ЛКМ</b>/<b>E</b> — действие</span><span><b>ПКМ</b>/<b>F</b> — фонарик</span><span><b>G</b> — предмет</span><span><b>Z</b> — рывок</span><span><b>X</b> — замедление</span><span><b>V</b> — лечение</span><span><b>Esc</b> — пауза</span></div>
 <div id="msg"></div>
 <div id="pz"></div>
 <div id="adm" style="display:none"></div>
@@ -17061,7 +17119,7 @@ function load10() { if (ld10 || !AC)
     }
     catch (e) { } }
 function setGameUI(show) {
-        ['hud', 'stw', 'hpw', 'ctl', 'pbtn', 'jc', 'sub'].forEach(function (id) {
+        ['hud', 'stw', 'hpw', 'ctl', 'pbtn', 'fbtn', 'jc', 'sub'].forEach(function (id) {
             var el = document.getElementById(id);
             if (el) {
                 if (show)
@@ -17070,6 +17128,17 @@ function setGameUI(show) {
                     el.classList.add('hidden-ui');
             }
         });
+        // ПК: памятка клавиш появляется на старте забега и сама гаснет через 9 секунд
+        var kh = document.getElementById('khint');
+        if (kh) {
+            if (show && PC) {
+                kh.classList.add('show');
+                clearTimeout(khT);
+                khT = setTimeout(function () { kh.classList.remove('show'); }, 9000);
+            }
+            else
+                kh.classList.remove('show');
+        }
     }
 function seeB(tt) { if (seen[tt])
         return; seen[tt] = 1; lsSet('rr2_seen', seen); }
@@ -20786,6 +20855,35 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     document.getElementById('bj').addEventListener('pointerdown', function (e) { e.preventDefault(); ac(); jump(); });
     bAct.addEventListener('pointerdown', function (e) { e.preventDefault(); act(); });
     document.getElementById('bf').addEventListener('pointerdown', function (e) { e.preventDefault(); ac(); if (alive) { if (dim) { toast('Фонарик здесь не работает'); } else fl.on = !fl.on; } });
+    // ===== ПК-режим: мышь, полный экран, памятка клавиш =====
+    // PC = есть мышь/трекпад (а не тач). На таких устройствах мобильные экранные кнопки прячутся (CSS),
+    // вместо них — управление мышью и памятка клавиш.
+    var PC = matchMedia('(hover: hover) and (pointer: fine)').matches, khT;
+    if (PC) {
+        // ЛКМ — действие (аналог кнопки «Действие»/клавиши E), ПКМ — фонарик (аналог 🔦/F)
+        cv.addEventListener('mousedown', function (e) {
+            if (!running || !alive || inMenu || paused)
+                return;
+            if (e.button === 0) { ac(); act(); }
+            else if (e.button === 2) {
+                ac();
+                if (dim) toast('Фонарик здесь не работает');
+                else fl.on = !fl.on;
+            }
+        });
+    }
+    // кнопка полного экрана (штатный F11 браузер обрабатывает сам, кнопка — на случай веб-вьюх)
+    var fbtn = document.getElementById('fbtn');
+    if (fbtn)
+        fbtn.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            var d = document;
+            if (d.fullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen || function () { }).call(d); }
+            else {
+                var el = d.documentElement;
+                (el.requestFullscreen || el.webkitRequestFullscreen || function () { }).call(el);
+            }
+        });
     addEventListener('keydown', function (e) {
         var c = e.code;
         if (c === 'Space' || c === 'Tab' || c.indexOf('Arrow') === 0 || e.ctrlKey && c.indexOf('Key') === 0)
