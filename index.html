@@ -2059,15 +2059,9 @@ function updEye(dt) {
             }
         }
         else if (e.ph === 'eye') {
-            e.nt -= dt;
-            if (e.nt <= 0 && alive && !wildPath && !b5.v.length && !b5.pull) {
-                // B-150 поднимает лозы, но у игрока всегда есть полноценное предупреждение.
-                // Раньше время предупреждения здесь урезалось до 0.8с — из-за этого казалось,
-                // что лозы хватают и убивают мгновенно. Теперь предупреждение честное.
-                e.nt = 3.4;
-                b5Spawn(1);
-            }
-            if (e.t >= 18 && alive) {
+            // B-150 — это ГЛАЗ. Он НЕ вызывает B-5 и его лозы — это отдельный монстр.
+            // Угроза B-150 — сам глаз: не успел уйти/спрятаться за отведённое время — он достаёт тебя.
+            if (e.t >= 16 && alive) {
                 die('B-150: глаз ждал твоей смерти', true);
                 return;
             }
@@ -10265,13 +10259,6 @@ function updB5(dt) {
             b5.idle = 0;
             return;
         }
-        if (bEye && bEye.ph === 'eye' && b5.v.some(function (q) { return q.latched && q.st === 'up'; })) {
-            // B-150: зацепившаяся лоза НЕ убивает мгновенно. Она хватает и терзает игрока —
-            // сильное замедление плюс урон по времени, но остаётся шанс вырваться к укрытию.
-            p.b5k = Math.min(p.b5k, .45);
-            bEye.mt = (bEye.mt || 0) - dt;
-            if (bEye.mt <= 0) { bEye.mt = .7; hurt(9, 'B-150: лозы'); }
-        }
         var pl = b5.pull;
         if (pl) {
             // зацепившиеся лозы ползут следом за игроком (не отстают, даже если он спрятался)
@@ -10295,16 +10282,8 @@ function updB5(dt) {
                                 if (Math.random() < dt * 6)
                     fx.push({ x: p.x + rnd(-20, 20), y: rnd(0, 10), vx: rnd(-60, 60), vy: rnd(40, 140), w: rnd(2, 5), h: rnd(2, 4), r: rnd(0, 6.3), vr: rnd(-8, 8), life: rnd(.4, .8), t: 0, c: '#3a2a18' });
             }
-            if (pl.done >= pl.total - .5 || p.x <= 300 * R + 21) {
-                if (bEye && bEye.ph === 'eye') {
-                    // лозы утянули к началу двора: тяжёлая расправа, но НЕ мгновенная смерть
-                    hurt(22, 'B-150: лозы утянули');
-                    p.stun = Math.max(p.stun || 0, .8);
-                    b5Release();
-                    return;
-                }
+            if (pl.done >= pl.total - .5 || p.x <= 300 * R + 21)
                 b5Release();
-            }
             return;
         }
         if (b5.v.length)
@@ -13046,7 +13025,11 @@ function drawBTraps(noFig) {
         var r0f = Math.max(300, RAt(p.x) - 1), r1f = RAt(p.x) + 1;
         if (!noFig)
             for (var rf = r0f; rf <= r1f; rf++)
-                drawB0Fig(rf);
+                // Комнаты, которые B-100 уже прошёл (выжженные, b100Ruin) и весь двор во время его
+                // налёта — пугало B-0 там уничтожено. Раньше фигуры рисовались всегда, из-за чего
+                // казалось, что B-100 пугало не трогает.
+                if (!b100 && !(b100Ruin && b100Ruin[rf]))
+                    drawB0Fig(rf);
                 try { drawB0Detail(rf); } catch (e) { }
         bTraps.forEach(function (tr) {
             var sx = X(tr.x), w = tr.w * S, warn = tr.t > 0, y0 = floorY;
