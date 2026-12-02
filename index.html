@@ -2061,12 +2061,13 @@ function updEye(dt) {
         else if (e.ph === 'eye') {
             e.nt -= dt;
             if (e.nt <= 0 && alive && !wildPath && !b5.v.length && !b5.pull) {
-                e.nt = 2.2;
-                b5Spawn(2);
-                b5.v.forEach(function (v) { if (v.st === 'warn' && v.t < .2)
-                    v.wt = .8; });
+                // B-150 поднимает лозы, но у игрока всегда есть полноценное предупреждение.
+                // Раньше время предупреждения здесь урезалось до 0.8с — из-за этого казалось,
+                // что лозы хватают и убивают мгновенно. Теперь предупреждение честное.
+                e.nt = 3.4;
+                b5Spawn(1);
             }
-            if (e.t >= 14 && alive) {
+            if (e.t >= 18 && alive) {
                 die('B-150: глаз ждал твоей смерти', true);
                 return;
             }
@@ -10265,8 +10266,11 @@ function updB5(dt) {
             return;
         }
         if (bEye && bEye.ph === 'eye' && b5.v.some(function (q) { return q.latched && q.st === 'up'; })) {
-            die('B-5: лозы убили тебя', true);
-            return;
+            // B-150: зацепившаяся лоза НЕ убивает мгновенно. Она хватает и терзает игрока —
+            // сильное замедление плюс урон по времени, но остаётся шанс вырваться к укрытию.
+            p.b5k = Math.min(p.b5k, .45);
+            bEye.mt = (bEye.mt || 0) - dt;
+            if (bEye.mt <= 0) { bEye.mt = .7; hurt(9, 'B-150: лозы'); }
         }
         var pl = b5.pull;
         if (pl) {
@@ -10293,7 +10297,10 @@ function updB5(dt) {
             }
             if (pl.done >= pl.total - .5 || p.x <= 300 * R + 21) {
                 if (bEye && bEye.ph === 'eye') {
-                    die('B-5: лозы утянули тебя', true);
+                    // лозы утянули к началу двора: тяжёлая расправа, но НЕ мгновенная смерть
+                    hurt(22, 'B-150: лозы утянули');
+                    p.stun = Math.max(p.stun || 0, .8);
+                    b5Release();
                     return;
                 }
                 b5Release();
@@ -21976,6 +21983,12 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             bTraps = []; any = true;
             b0Press = 0;
         }
+        // B(W)-0 — исполинское пугало, что нависает над сценой. Оно нарисовано в ЭКРАННЫХ
+        // координатах, поэтому и B-100 разрывает его эффектом в экранных координатах (e.scr).
+        if (typeof bw0 !== 'undefined' && bw0) {
+            b100Fx.push({ k: 'b0s', ox: W * .5, oy: floorY, scr: 1, t: 0, L: 2.8, tb: .5 });
+            bw0 = null; b0Timer = 0; any = true;
+        }
         if (b5 && (b5.v.length || b5.g || b5.pull)) {
             b5.v.forEach(function (v) { b100Fx.push({ k: 'b5', x: v.x, h: v.h || 260, t: -d(v.x), L: 2.4, tb: .3 }); });
             if (b5.g) b100Fx.push({ k: 'b5', x: b5.g.x || p.x, h: 280, t: -d(b5.g.x || p.x), L: 2.4, tb: .3 });
@@ -22020,6 +22033,11 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             for (i = 0; i < n_; i++) c_(r(-e.w / 2, e.w / 2), r(-40, -4), r(-260, 260), r(-520, -120), r(3, e.big ? 12 : 7), i % 3 ? '#0c1a08' : '#6ee04a', r(1, 1.8), 1100);
             for (i = 0; i < n_ * 2; i++) l_(r(-e.w / 2, e.w / 2), r(-20, -2), r(-320, 320), r(-600, -150), r(14, 34), 2.5, i % 2 ? '#3d6a22' : '#243f14', r(1, 1.8), r(-1, 1), r(-12, 12), 1000);
         }
+        else if (e.k === 'b0s') {
+            // пугало B(W)-0 разорвано: солома, лохмотья, жерди разлетаются
+            for (i = 0; i < 34; i++) c_(r(-90, 90), r(-250, -30), r(-340, 340), r(-160, 300), r(3, 10), i % 2 ? '#d8c070' : '#241c10', r(1.2, 2.2), 950);
+            for (i = 0; i < 14; i++) l_(r(-60, 60), r(-240, -50), r(-260, 260), r(-80, 260), r(22, 52), 3.5, i % 2 ? '#8a6a2e' : '#3a2a18', r(1, 1.8), r(0, 6.3), r(-12, 12), 760);
+        }
         else if (e.k === 'b5') {
             for (i = 0; i < 9; i++) l_(r(-14, 14) + Math.sin(i) * 8, -e.h * (i + .5) / 9, r(-260, 260), r(-260, 60), e.h / 9 + 6, 11 - i * .6, i % 2 ? '#2f5a1c' : '#4a3a1a', r(1.2, 2), r(-1, 1) + 1.57, r(-6, 6), 900);
             for (i = 0; i < 16; i++) c_(r(-12, 12), -e.h * Math.random(), r(-200, 200), r(-300, 0), r(2, 5), i % 2 ? '#9acd32' : '#3a1a10', r(.8, 1.5), 900);
@@ -22043,7 +22061,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         if (t >= e.tb) {
             if (t < e.tb + .14) {
                 var fa = 1 - (t - e.tb) / .14; g = c.createRadialGradient(0, -120, 5, 0, -120, 260 * (1.4 - fa));
-                g.addColorStop(0, e.k === 'b40' ? 'rgba(220,240,255,' + fa + ')' : e.k === 'b0' || e.k === 'b5' ? 'rgba(130,255,90,' + fa * .8 + ')' : e.k === 'b25' ? 'rgba(185,195,215,' + fa + ')' : e.k === 'b60' ? 'rgba(255,236,150,' + fa + ')' : e.k === 'b135' ? 'rgba(120,200,90,' + fa * .8 + ')' : 'rgba(255,60,40,' + fa + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+                g.addColorStop(0, e.k === 'b40' ? 'rgba(220,240,255,' + fa + ')' : e.k === 'b0' || e.k === 'b5' ? 'rgba(130,255,90,' + fa * .8 + ')' : e.k === 'b0s' ? 'rgba(255,205,110,' + fa * .85 + ')' : e.k === 'b25' ? 'rgba(185,195,215,' + fa + ')' : e.k === 'b60' ? 'rgba(255,236,150,' + fa + ')' : e.k === 'b135' ? 'rgba(120,200,90,' + fa * .8 + ')' : 'rgba(255,60,40,' + fa + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
                 c.fillStyle = g; c.beginPath(); c.arc(0, -120, 280, 0, 6.3); c.fill();
             }
             return;
@@ -22063,6 +22081,13 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             if (!e.big) return;
             c.fillStyle = '#050805'; c.beginPath(); c.ellipse(j, -34, 70 * u + 14, 38 * u + 8, 0, 0, 6.3); c.fill();
             c.fillStyle = '#8aff5a'; c.shadowColor = '#8aff5a'; c.shadowBlur = 12; c.beginPath(); c.arc(-20 + j, -40, 6, 0, 6.3); c.arc(20 + j, -40, 6, 0, 6.3); c.fill(); c.shadowBlur = 0;
+        }
+        else if (e.k === 'b0s') {
+            // исполинское пугало сминается и рассыпается соломой
+            c.fillStyle = 'rgba(24,0,5,' + (.5 * u) + ')';
+            c.beginPath(); c.ellipse(j, -150, 80 * u + 26, 200 * u + 30, 0, 0, 6.3); c.fill();
+            c.fillStyle = '#d8c070'; c.shadowColor = '#ffb020'; c.shadowBlur = 14;
+            c.beginPath(); c.arc(-30 + j, -158, 7.5, 0, 6.3); c.arc(30 + j, -158, 7.5, 0, 6.3); c.fill(); c.shadowBlur = 0;
         }
         else if (e.k === 'b5') {
             var bend = Math.sin(t * 40) * 14 * (1 - u + .2); c.strokeStyle = t % .1 < .05 ? '#e8ffd0' : '#2f5a1c'; c.lineWidth = 12 * u + 3; c.lineCap = 'round';
@@ -22148,13 +22173,13 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     // тьма вокруг тела и тень на полу: он будто гасит свет
     function b100Dark(c, x, al) {
         c.save();
-        c.translate(x, floorY - 140 * S * b100Fit());
+        c.translate(x, floorY - 106 * S * b100Fit());
         c.scale(b100Fit(), 1.25 * b100Fit());
-        var g = c.createRadialGradient(0, 0, 20 * S, 0, 0, 250 * S);
+        var g = c.createRadialGradient(0, 0, 15 * S, 0, 0, 185 * S);
         g.addColorStop(0, 'rgba(0,0,0,' + (.82 * al) + ')'); g.addColorStop(.6, 'rgba(0,0,0,' + (.5 * al) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = g; c.fillRect(-250 * S, -250 * S, 500 * S, 500 * S);
+        c.fillStyle = g; c.fillRect(-185 * S, -185 * S, 370 * S, 370 * S);
         c.restore();
-        c.fillStyle = 'rgba(0,0,0,' + (.65 * al) + ')'; c.beginPath(); c.ellipse(x, floorY, 130 * S, 11 * S, 0, 0, 6.3); c.fill();
+        c.fillStyle = 'rgba(0,0,0,' + (.65 * al) + ')'; c.beginPath(); c.ellipse(x, floorY, 96 * S, 9 * S, 0, 0, 6.3); c.fill();
     }
     // ВИЗУАЛ B-100 «ХОЗЯИН ВРЕМЕНИ» — это ЧЁРНАЯ ДЫРА.
     // В центре — горизонт событий: абсолютно чёрная сфера, из которой ничто не возвращается.
@@ -22170,7 +22195,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         var fit = b100Fit(), size = o.size || 1, i, agg = o.aggressive;
         var breathe = .5 + .5 * Math.sin(t * 1.7);          // «дыхание» диска
         var cx = 0, cy = 0;                                 // центр дыры = точка привязки (её и держим на уровне проходов)
-        var R = 108 + 3.5 * Math.sin(t * 1.6);              // радиус горизонта событий
+        var R = 76 + 2.6 * Math.sin(t * 1.6);               // радиус горизонта событий (B-100 стал заметно меньше)
         var spin = t * 1.5;                                 // вращение диска
         var br = .82 + .18 * breathe + (agg ? .2 : 0);      // общая яркость (в агрессии — выше)
 
@@ -22178,7 +22203,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         c.globalAlpha = Math.min(1, al);
         // Дыра летит ПО УРОВНЮ ПРОХОДОВ (низ дверей — floorY), а не над головой:
         // центр опущен к самой двери, нижний край почти касается пола.
-        c.translate(x, y - 128 * S * fit);
+        c.translate(x, y - (R + 20) * S * fit);
         c.rotate(o.tilt || 0);
         c.scale((dir || 1) * S * fit * size, S * fit * size);
 
@@ -22346,43 +22371,57 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         for (var i = 300; i <= upto; i++)
             b100Ruin[i] = 1;
     }
-    // выжженная дотла комната двора B: обугленный мрак, трещины, обвалившиеся балки, тлеющие угольки
+    // выжженная дотла комната двора B: обугленный мрак, раскалённые трещины, обвалившиеся балки, тлеющие угольки
     function drawB100Ruin(i, top) {
         var c = ctx, x0 = X(RX(i)), w = RW(i) * S + 1, hh = floorY - top, v, cr, cx2, bx, bw, ex, ey, em;
         c.save();
-        c.fillStyle = 'rgba(5,4,6,.74)';
+        // обугленная комната: почти чёрный, но с жаром, идущим снизу
+        var gd = c.createLinearGradient(0, top, 0, floorY);
+        gd.addColorStop(0, 'rgba(3,3,4,.9)');
+        gd.addColorStop(1, 'rgba(14,7,5,.94)');
+        c.fillStyle = gd;
         c.fillRect(x0, 0, w, H);
-        // трещины в стенах и перекрытии (жёстко по индексу комнаты — без мерцания)
-        c.strokeStyle = 'rgba(0,0,0,.55)';
-        for (v = 0; v < 7; v++) {
+        // раскалённое дыхание пожарища у самого пола
+        c.globalCompositeOperation = 'lighter';
+        var hg = c.createLinearGradient(0, floorY - 130 * S, 0, floorY + 24 * S);
+        hg.addColorStop(0, 'rgba(120,22,4,0)');
+        hg.addColorStop(1, 'rgba(168,42,8,.20)');
+        c.fillStyle = hg; c.fillRect(x0, floorY - 130 * S, w, 154 * S);
+        // трещины в стенах и перекрытии — тлеющие, «дышат» жаром (жёстко по индексу комнаты, без мерцания)
+        for (v = 0; v < 8; v++) {
             cr = hrnd(i * 13 + v, 71 + v);
             cx2 = x0 + cr * w;
-            c.lineWidth = (1 + cr * 2) * S;
+            c.lineWidth = (1.2 + cr * 2.2) * S;
+            c.strokeStyle = 'rgba(255,' + (88 + Math.floor(46 * cr)) + ',22,' + (.34 + .2 * Math.sin(tt * 1.3 + v + i)) + ')';
             c.beginPath();
             c.moveTo(cx2, top + cr * hh * .3);
             c.lineTo(cx2 + (hrnd(i, 140 + v) - .5) * 60 * S, top + hh * (.4 + cr * .5));
             c.lineTo(cx2 + (hrnd(i, 150 + v) - .5) * 90 * S, floorY);
             c.stroke();
         }
-        // упавшие балки и обломки на полу
-        c.fillStyle = 'rgba(18,15,14,.95)';
+        c.globalCompositeOperation = 'source-over';
+        // упавшие балки и обломки: уголь с тлеющими кромками
         for (v = 0; v < 6; v++) {
             bx = x0 + hrnd(i * 7 + v, 200 + v) * w;
-            bw = (30 + hrnd(i, 210 + v) * 90) * S;
+            bw = (40 + hrnd(i, 210 + v) * 110) * S;
             c.save(); c.translate(bx, floorY - 6 * S); c.rotate((hrnd(i, 220 + v) - .5) * .5);
-            c.fillRect(-bw * .5, -5 * S, bw, 9 * S);
+            c.fillStyle = 'rgba(11,8,7,.98)';
+            c.fillRect(-bw * .5, -6 * S, bw, 10 * S);
+            c.globalCompositeOperation = 'lighter';
+            c.fillStyle = 'rgba(255,112,26,' + (.14 + .1 * Math.sin(tt * 1.7 + v * 2 + i)) + ')';
+            c.fillRect(-bw * .5, -6 * S, bw, 2.6 * S);
             c.restore();
         }
-        // редкие тлеющие угольки
+        // тлеющие угольки и искры, поднимающиеся от пола
         c.globalCompositeOperation = 'lighter';
-        for (v = 0; v < 4; v++) {
+        for (v = 0; v < 7; v++) {
             ex = x0 + hrnd(i * 5 + v, 300 + v) * w;
-            ey = floorY - hrnd(i, 310 + v) * 30 * S;
-            em = .12 + .1 * Math.sin(tt * 1.6 + i + v);
+            ey = floorY - hrnd(i, 310 + v) * 46 * S;
+            em = .14 + .12 * Math.sin(tt * 1.8 + i + v);
             if (em <= 0)
                 continue;
-            c.fillStyle = 'rgba(255,120,30,' + em + ')';
-            c.beginPath(); c.arc(ex, ey, (1.4 + hrnd(i, 320 + v) * 1.6) * S, 0, 6.3); c.fill();
+            c.fillStyle = 'rgba(255,132,34,' + em + ')';
+            c.beginPath(); c.arc(ex, ey, (1.6 + hrnd(i, 320 + v) * 2) * S, 0, 6.3); c.fill();
         }
         c.globalCompositeOperation = 'source-over';
         c.restore();
