@@ -3937,6 +3937,9 @@ function update(dt) {
         if (fl.on && fl.b > 0)
             fl.b = Math.max(0, fl.b - dt / (lampOn() ? (NM ? 60 : 90) : (NM ? 18 : 25)));
         updLamp(dt);
+        // при B-100 лампа/фонарик гаснут принудительно: он сам не даёт света, пока рядом
+        if (b100 && alive && inB)
+            fl.on = false;
         if (!p.hid && !wildPath) {
             var rj = RAt(p.x);
             for (var jj = rj - 1; jj <= rj + 1; jj++) {
@@ -4003,7 +4006,10 @@ function update(dt) {
         // охоты А-250 и его призыва (А(X)-130/А(X)-10/рывки) экран уходил в эпилептическую дурость.
         x10k += ((mons.some(function (q) { return q.ty === 1010; }) ? 1 : 0) - x10k) * Math.min(1, dt * 8);
         silence = mons.length === 0 && !a95 && pend.some(function (z) { return z.sil && z.w; });
-        lampsOut = (silence && pend.some(function (z) { return z.sil && z.w && z.t < .7; })) || !!(m175 && m175.ph === 'fly' && !m175.X);
+        // B-100 ГАСИТ СВЕТ: пока он присутствует, всё освещение уходит в полный мрак (b100dk 0..1).
+        var b100here = (b100 && alive && inB) ? 1 : 0;
+        b100dk += (b100here - b100dk) * Math.min(1, dt * 2.2);
+        lampsOut = (silence && pend.some(function (z) { return z.sil && z.w && z.t < .7; })) || !!(m175 && m175.ph === 'fly' && !m175.X) || b100here === 1;
         // lampsOut раньше был жёстким вкл/выкл: комната и лампы разом уходили во тьму и так же разом
         // возвращались — это и было «то света нет, то он есть». Теперь плавный переход (loK 0..1).
         loK += ((lampsOut ? 1 : 0) - loK) * Math.min(1, dt * 5);
@@ -16127,7 +16133,7 @@ function draw0() {
             if (frT > 0 && window._frS > 0) window._frS += (frT - window._frS) * _lgK;
             else window._frS = frT;
         }
-        var DS = window._DS;
+        var DS = Math.max(window._DS, b100dk);   // при B-100 экран не светлее полного мрака
         if (DS > .01) {
             var D = DS;
             if (frT > 0 && window._frS > 0) {
@@ -21558,6 +21564,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         stopSpeed: 330    // скорость монстра при остановленном времени, px/с
     };
     var b100Shake = 0, b100Omen = null;
+    var b100dk = 0;   // 0..1: насколько B-100 погасил свет вокруг (до полного мрака)
     var b100 = null, b100Ts = 1, b100Cd = 3, b100Ri = -1;
     function b100TS() { return (b100 && alive) ? b100Ts : 1; }
     function b100Kill() { b100 = null; b100Omen = null; b100Ts = 1; b100Shake = 0; }
@@ -22070,52 +22077,141 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         c.restore();
         c.fillStyle = 'rgba(0,0,0,' + (.65 * al) + ')'; c.beginPath(); c.ellipse(x, floorY, 130 * S, 11 * S, 0, 0, 6.3); c.fill();
     }
-    // Игровая форма B-100: быстро движущаяся масса чёрного дыма с красными глазами.
+    // ВИЗУАЛ B-100 «ХОЗЯИН ВРЕМЕНИ» — угроза самому существованию игрока.
+    // Это не зверь, а колоссальный безликий силуэт-пустота: корона из осколков тьмы, россыпь
+    // горящих глаз (их больше двух — от этого не по себе) и разинутая пасть с частоколом зубов.
+    // Вокруг воздух рвётся тонкими алыми трещинами, а позади тлеет багровый ореол — поэтому
+    // даже в полном мраке он проступает как чёрная дыра в свете.
     function b100Mist(c, x, y, dir, al, t, o) {
         if (al <= .01)
             return;
         o = o || {};
-        var fit = b100Fit(), size = o.size || 1, i, f, px, py, rr, g;
+        var fit = b100Fit(), size = o.size || 1, i, f, agg = o.aggressive, breathe = .5 + .5 * Math.sin(t * 1.7);
         c.save();
         c.globalAlpha = Math.min(1, al);
-        c.translate(x, y - 190 * S * fit);
+        c.translate(x, y - 190 * S * fit);            // начало координат — середина фигуры над полом
         c.rotate(o.tilt || 0);
         c.scale((dir || 1) * S * fit * size, S * fit * size);
-        for (i = 12; i >= 0; i--) {
-            f = i / 12;
-            px = -f * 190 + Math.sin(t * 2.1 + i * 1.7) * (8 + f * 17);
-            py = Math.sin(t * 1.4 + i * 2.3) * (13 + f * 17);
-            rr = 26 + f * 22 + 8 * Math.sin(t * 2.8 + i);
-            g = c.createRadialGradient(px, py, 1, px, py, rr);
-            g.addColorStop(0, 'rgba(2,2,5,' + (.9 - f * .18) + ')');
-            g.addColorStop(.58, 'rgba(7,7,12,.72)');
-            g.addColorStop(1, 'rgba(12,10,16,0)');
-            c.fillStyle = g;
-            c.beginPath(); c.arc(px, py, rr, 0, 6.3); c.fill();
-        }
-        c.strokeStyle = 'rgba(12,10,16,.68)';
-        c.lineCap = 'round';
-        for (i = 0; i < 5; i++) {
-            f = i / 4;
-            c.lineWidth = 13 - f * 8;
+
+        // 0) багровый ореол позади — чтобы силуэт читался даже на абсолютно чёрном экране
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        var og = c.createRadialGradient(0, -40, 12, 0, -40, 270);
+        og.addColorStop(0, 'rgba(52,4,7,' + (.42 + .22 * breathe) + ')');
+        og.addColorStop(.55, 'rgba(24,2,4,' + (.22 + .12 * breathe) + ')');
+        og.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = og;
+        c.fillRect(-270, -310, 540, 500);
+        c.restore();
+
+        // 1) разломы реальности — тонкие алые трещины «просвечивают» сквозь воздух вокруг него
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = 'rgba(150,16,20,' + (.09 + .05 * breathe + (agg ? .06 : 0)) + ')';
+        c.lineWidth = 1.1;
+        for (i = 0; i < 8; i++) {
+            var a0 = i * .79 + t * .18, r0 = 46 + (i % 3) * 34;
             c.beginPath();
-            c.moveTo(-18 - f * 100, 4 + i * 7);
-            c.bezierCurveTo(-55 - f * 95, -35 + Math.sin(t * 2 + i) * 25,
-                -90 - f * 95, 30 + Math.cos(t + i) * 28, -145 - f * 50, 5 + i * 10);
+            c.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0 * .82);
+            c.lineTo(Math.cos(a0) * (r0 + 30 + 8 * Math.sin(t * 2 + i)), Math.sin(a0) * (r0 + 30) * .82);
             c.stroke();
         }
-        c.fillStyle = 'rgba(0,0,0,.8)';
-        c.beginPath(); c.ellipse(-5, 4, 72, 37, 0, 0, 6.3); c.fill();
-        c.fillStyle = '#e51c24'; c.shadowColor = '#ff1018'; c.shadowBlur = 18;
-        c.beginPath();
-        c.ellipse(5, -8, 7, 3.5, 0, 0, 6.3);
-        c.ellipse(27, -5, 5.5, 3, 0, 0, 6.3);
-        if (o.aggressive) c.ellipse(-18, 1, 4, 2.5, 0, 0, 6.3);
-        c.fill();
-        c.shadowBlur = 0;
         c.restore();
-        c.fillStyle = 'rgba(0,0,0,' + (.55 * al) + ')';
-        c.beginPath(); c.ellipse(x, y, 145 * S * fit * size, 12 * S * fit, 0, 0, 6.3); c.fill();
+
+        // 2) мантия — колоссальный силуэт, растущий от пола (локально y ≈ +190 и есть пол)
+        var hem = 150 + 6 * Math.sin(t * 1.9);
+        c.fillStyle = 'rgba(0,0,0,.93)';
+        c.beginPath();
+        c.moveTo(0, -152);
+        c.quadraticCurveTo(37, -124, 30, -76);         // правая сторона головы → плечо
+        c.quadraticCurveTo(66, -70, 72, 8);            // плечо → бок
+        c.quadraticCurveTo(80, 92, 84, hem);           // бок → подол
+        for (i = 0; i <= 7; i++) {                      // рваный зубчатый подол
+            f = i / 7;
+            c.lineTo(84 - f * 168, hem + (i % 2 ? 6 : 44) + 6 * Math.sin(t * 3 + i * 1.7));
+        }
+        c.quadraticCurveTo(-80, 92, -72, 8);
+        c.quadraticCurveTo(-66, -70, -30, -76);
+        c.quadraticCurveTo(-37, -124, 0, -152);
+        c.closePath();
+        c.fill();
+
+        // 3) клочья дыма, тянущиеся вверх и в стороны
+        for (i = 8; i >= 0; i--) {
+            f = i / 8;
+            var wx = Math.sin(t * .9 + i * 1.9) * (20 + f * 46);
+            var wy = -120 - f * 110 - 16 * Math.sin(t * 1.3 + i);
+            var rr = 26 + f * 20;
+            var g2 = c.createRadialGradient(wx, wy, 1, wx, wy, rr);
+            g2.addColorStop(0, 'rgba(3,3,6,' + (.7 - f * .12) + ')');
+            g2.addColorStop(1, 'rgba(10,9,14,0)');
+            c.fillStyle = g2;
+            c.beginPath(); c.arc(wx, wy, rr, 0, 6.3); c.fill();
+        }
+
+        // 4) руки-клешни, тянущиеся к игроку
+        c.strokeStyle = 'rgba(0,0,0,.94)';
+        c.lineCap = 'round';
+        c.lineWidth = 11;
+        c.beginPath(); c.moveTo(44, -58); c.quadraticCurveTo(104, -44, 132, 4); c.stroke();
+        c.lineWidth = 9;
+        c.beginPath(); c.moveTo(-44, -54); c.quadraticCurveTo(-96, -34, -118, 12); c.stroke();
+        c.lineWidth = 3;
+        for (i = -1; i <= 1; i++) {
+            c.beginPath(); c.moveTo(132, 4); c.lineTo(132 + 22, 4 + i * 16); c.stroke();
+            c.beginPath(); c.moveTo(-118, 12); c.lineTo(-118 - 20, 12 + i * 15); c.stroke();
+        }
+
+        // 5) корона из осколков тьмы
+        c.fillStyle = 'rgba(0,0,0,.95)';
+        var spk = [[0, 62, 15], [-27, 44, 12], [27, 44, 12], [-48, 30, 10], [48, 30, 10]];
+        for (i = 0; i < spk.length; i++) {
+            var sxk = spk[i][0], shk = spk[i][1] + 5 * Math.sin(t * 2.2 + i), swk = spk[i][2];
+            c.beginPath();
+            c.moveTo(sxk - swk, -138);
+            c.lineTo(sxk, -138 - shk);
+            c.lineTo(sxk + swk, -138);
+            c.closePath();
+            c.fill();
+        }
+
+        // 6) лицо — бездонная пустота под капюшоном
+        c.fillStyle = 'rgba(0,0,0,.98)';
+        c.beginPath(); c.ellipse(6, -116, 24, 29, 0, 0, 6.3); c.fill();
+
+        // 7) разинутая пасть — вертикальная щель с частоколом зубов
+        c.beginPath();
+        c.moveTo(4, -104);
+        c.quadraticCurveTo(17, -84, 6, -60);
+        c.quadraticCurveTo(-7, -84, 4, -104);
+        c.closePath();
+        c.fillStyle = 'rgba(0,0,0,.96)';
+        c.fill();
+        c.fillStyle = 'rgba(226,226,232,.5)';
+        for (i = 0; i < 7; i++) {
+            var ty2 = -101 + i * 6, tw = 2.6 - Math.abs(i - 3) * .3;
+            c.beginPath(); c.moveTo(1 - tw, ty2); c.lineTo(1 + tw, ty2); c.lineTo(1, ty2 + 5); c.closePath(); c.fill();
+            c.beginPath(); c.moveTo(5 - tw, ty2 + 3); c.lineTo(5 + tw, ty2 + 3); c.lineTo(5, ty2 - 2); c.closePath(); c.fill();
+        }
+
+        // 8) россыпь горящих глаз — их больше двух, и это тревожит сильнее пары красных точек
+        c.save();
+        c.shadowColor = '#ff2b22';
+        c.shadowBlur = 15 * (1 + .35 * breathe + (agg ? .3 : 0));
+        c.fillStyle = '#ffecea';
+        var eyes = [[10, -126, 7, 3.4], [-3, -122, 5, 2.6], [16, -113, 4.5, 2.2], [-7, -112, 4, 2], [4, -132, 3, 1.5]];
+        if (agg) eyes.push([-18, -118, 3.4, 1.8]);
+        for (i = 0; i < eyes.length; i++) {
+            var e = eyes[i];
+            c.beginPath(); c.ellipse(e[0], e[1] + 1.5 * Math.sin(t * 3 + i), e[2], e[3], 0, 0, 6.3); c.fill();
+        }
+        c.restore();
+
+        c.restore();
+
+        // 9) тень на полу — он будто высасывает свет из земли
+        c.fillStyle = 'rgba(0,0,0,' + (.6 * al) + ')';
+        c.beginPath(); c.ellipse(x, y, 150 * S * fit * size, 12 * S * fit, 0, 0, 6.3); c.fill();
     }
     function drawB100() {
         b100FxDraw();
