@@ -22077,141 +22077,153 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         c.restore();
         c.fillStyle = 'rgba(0,0,0,' + (.65 * al) + ')'; c.beginPath(); c.ellipse(x, floorY, 130 * S, 11 * S, 0, 0, 6.3); c.fill();
     }
-    // ВИЗУАЛ B-100 «ХОЗЯИН ВРЕМЕНИ» — угроза самому существованию игрока.
-    // Это не зверь, а колоссальный безликий силуэт-пустота: корона из осколков тьмы, россыпь
-    // горящих глаз (их больше двух — от этого не по себе) и разинутая пасть с частоколом зубов.
-    // Вокруг воздух рвётся тонкими алыми трещинами, а позади тлеет багровый ореол — поэтому
-    // даже в полном мраке он проступает как чёрная дыра в свете.
+    // ВИЗУАЛ B-100 «ХОЗЯИН ВРЕМЕНИ» — это ЧЁРНАЯ ДЫРА.
+    // В центре — горизонт событий: абсолютно чёрная сфера, из которой ничто не возвращается.
+    // Вокруг неё раскалённый аккреционный диск (виден «с ребра», поэтому эллипс), фотонное
+    // кольцо по самому краю горизонта и гравитационно-линзированные дуги: свет с дальней
+    // стороны диска перекидывается через верх и низ сферы. Вещество закручивается спиралью
+    // и падает внутрь. Всё свечение рисуется в режиме 'lighter', поэтому даже когда лампа
+    // погасла и вокруг полный мрак, дыра остаётся единственным источником света на экране.
     function b100Mist(c, x, y, dir, al, t, o) {
         if (al <= .01)
             return;
         o = o || {};
-        var fit = b100Fit(), size = o.size || 1, i, f, agg = o.aggressive, breathe = .5 + .5 * Math.sin(t * 1.7);
+        var fit = b100Fit(), size = o.size || 1, i, agg = o.aggressive;
+        var breathe = .5 + .5 * Math.sin(t * 1.7);          // «дыхание» диска
+        var cx = 0, cy = -120;                              // центр дыры (локальные единицы)
+        var R = 108 + 3.5 * Math.sin(t * 1.6);              // радиус горизонта событий
+        var spin = t * 1.5;                                 // вращение диска
+        var br = .82 + .18 * breathe + (agg ? .2 : 0);      // общая яркость (в агрессии — выше)
+
         c.save();
         c.globalAlpha = Math.min(1, al);
-        c.translate(x, y - 190 * S * fit);            // начало координат — середина фигуры над полом
+        c.translate(x, y - 190 * S * fit);                  // локально y ≈ +190 — это пол
         c.rotate(o.tilt || 0);
         c.scale((dir || 1) * S * fit * size, S * fit * size);
 
-        // 0) багровый ореол позади — чтобы силуэт читался даже на абсолютно чёрном экране
+        // 1) дальнее свечение — гравитационная «линза» стягивает свет к дыре
         c.save();
         c.globalCompositeOperation = 'lighter';
-        var og = c.createRadialGradient(0, -40, 12, 0, -40, 270);
-        og.addColorStop(0, 'rgba(52,4,7,' + (.42 + .22 * breathe) + ')');
-        og.addColorStop(.55, 'rgba(24,2,4,' + (.22 + .12 * breathe) + ')');
-        og.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = og;
-        c.fillRect(-270, -310, 540, 500);
+        var halo = c.createRadialGradient(cx, cy, R * .9, cx, cy, R * 3.1);
+        halo.addColorStop(0, 'rgba(255,224,172,' + (.10 * br) + ')');
+        halo.addColorStop(.35, 'rgba(255,140,40,' + (.09 * br) + ')');
+        halo.addColorStop(.7, 'rgba(150,40,10,' + (.05 * br) + ')');
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = halo;
+        c.fillRect(cx - R * 3.2, cy - R * 3.2, R * 6.4, R * 6.4);
         c.restore();
 
-        // 1) разломы реальности — тонкие алые трещины «просвечивают» сквозь воздух вокруг него
+        // 2) ЗАДНЯЯ половина аккреционного диска — эллипс «с ребра».
+        //    Диск рисуем целиком; чёрная сфера (шаг 4) закроет его середину,
+        //    поэтому останутся верхняя и нижняя дужки кольца вокруг дыры.
         c.save();
         c.globalCompositeOperation = 'lighter';
-        c.strokeStyle = 'rgba(150,16,20,' + (.09 + .05 * breathe + (agg ? .06 : 0)) + ')';
+        c.translate(cx, cy);
+        c.rotate(-.17);
+        c.scale(1, .27);
+        var Rd = R * (2.15 + .1 * Math.sin(t * .8));
+        var dg = c.createRadialGradient(0, 0, R * .96, 0, 0, Rd);
+        dg.addColorStop(0, 'rgba(255,255,245,0)');
+        dg.addColorStop(.18, 'rgba(255,244,214,' + (.85 * br) + ')');
+        dg.addColorStop(.42, 'rgba(255,196,96,' + (.9 * br) + ')');
+        dg.addColorStop(.68, 'rgba(224,96,26,' + (.72 * br) + ')');
+        dg.addColorStop(.88, 'rgba(120,24,6,' + (.4 * br) + ')');
+        dg.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = dg;
+        c.beginPath(); c.arc(0, 0, Rd, 0, 6.3); c.fill();
+        // яркие прожилки, бегущие по диску (видно вращение)
         c.lineWidth = 1.1;
-        for (i = 0; i < 8; i++) {
-            var a0 = i * .79 + t * .18, r0 = 46 + (i % 3) * 34;
+        for (i = 0; i < 6; i++) {
+            var ph = spin + i * 1.05;
+            c.strokeStyle = 'rgba(255,' + (200 + (i % 2) * 40) + ',150,' + (.10 * br) + ')';
             c.beginPath();
-            c.moveTo(Math.cos(a0) * r0, Math.sin(a0) * r0 * .82);
-            c.lineTo(Math.cos(a0) * (r0 + 30 + 8 * Math.sin(t * 2 + i)), Math.sin(a0) * (r0 + 30) * .82);
+            c.ellipse(0, 0, R * (.98 + i * .2), R * (.98 + i * .2), 0, ph, ph + 1.15);
             c.stroke();
         }
         c.restore();
 
-        // 2) мантия — колоссальный силуэт, растущий от пола (локально y ≈ +190 и есть пол)
-        var hem = 150 + 6 * Math.sin(t * 1.9);
-        c.fillStyle = 'rgba(0,0,0,.93)';
-        c.beginPath();
-        c.moveTo(0, -152);
-        c.quadraticCurveTo(37, -124, 30, -76);         // правая сторона головы → плечо
-        c.quadraticCurveTo(66, -70, 72, 8);            // плечо → бок
-        c.quadraticCurveTo(80, 92, 84, hem);           // бок → подол
-        for (i = 0; i <= 7; i++) {                      // рваный зубчатый подол
-            f = i / 7;
-            c.lineTo(84 - f * 168, hem + (i % 2 ? 6 : 44) + 6 * Math.sin(t * 3 + i * 1.7));
-        }
-        c.quadraticCurveTo(-80, 92, -72, 8);
-        c.quadraticCurveTo(-66, -70, -30, -76);
-        c.quadraticCurveTo(-37, -124, 0, -152);
-        c.closePath();
-        c.fill();
-
-        // 3) клочья дыма, тянущиеся вверх и в стороны
-        for (i = 8; i >= 0; i--) {
-            f = i / 8;
-            var wx = Math.sin(t * .9 + i * 1.9) * (20 + f * 46);
-            var wy = -120 - f * 110 - 16 * Math.sin(t * 1.3 + i);
-            var rr = 26 + f * 20;
-            var g2 = c.createRadialGradient(wx, wy, 1, wx, wy, rr);
-            g2.addColorStop(0, 'rgba(3,3,6,' + (.7 - f * .12) + ')');
-            g2.addColorStop(1, 'rgba(10,9,14,0)');
-            c.fillStyle = g2;
-            c.beginPath(); c.arc(wx, wy, rr, 0, 6.3); c.fill();
-        }
-
-        // 4) руки-клешни, тянущиеся к игроку
-        c.strokeStyle = 'rgba(0,0,0,.94)';
-        c.lineCap = 'round';
-        c.lineWidth = 11;
-        c.beginPath(); c.moveTo(44, -58); c.quadraticCurveTo(104, -44, 132, 4); c.stroke();
-        c.lineWidth = 9;
-        c.beginPath(); c.moveTo(-44, -54); c.quadraticCurveTo(-96, -34, -118, 12); c.stroke();
-        c.lineWidth = 3;
-        for (i = -1; i <= 1; i++) {
-            c.beginPath(); c.moveTo(132, 4); c.lineTo(132 + 22, 4 + i * 16); c.stroke();
-            c.beginPath(); c.moveTo(-118, 12); c.lineTo(-118 - 20, 12 + i * 15); c.stroke();
-        }
-
-        // 5) корона из осколков тьмы
-        c.fillStyle = 'rgba(0,0,0,.95)';
-        var spk = [[0, 62, 15], [-27, 44, 12], [27, 44, 12], [-48, 30, 10], [48, 30, 10]];
-        for (i = 0; i < spk.length; i++) {
-            var sxk = spk[i][0], shk = spk[i][1] + 5 * Math.sin(t * 2.2 + i), swk = spk[i][2];
-            c.beginPath();
-            c.moveTo(sxk - swk, -138);
-            c.lineTo(sxk, -138 - shk);
-            c.lineTo(sxk + swk, -138);
-            c.closePath();
-            c.fill();
-        }
-
-        // 6) лицо — бездонная пустота под капюшоном
-        c.fillStyle = 'rgba(0,0,0,.98)';
-        c.beginPath(); c.ellipse(6, -116, 24, 29, 0, 0, 6.3); c.fill();
-
-        // 7) разинутая пасть — вертикальная щель с частоколом зубов
-        c.beginPath();
-        c.moveTo(4, -104);
-        c.quadraticCurveTo(17, -84, 6, -60);
-        c.quadraticCurveTo(-7, -84, 4, -104);
-        c.closePath();
-        c.fillStyle = 'rgba(0,0,0,.96)';
-        c.fill();
-        c.fillStyle = 'rgba(226,226,232,.5)';
-        for (i = 0; i < 7; i++) {
-            var ty2 = -101 + i * 6, tw = 2.6 - Math.abs(i - 3) * .3;
-            c.beginPath(); c.moveTo(1 - tw, ty2); c.lineTo(1 + tw, ty2); c.lineTo(1, ty2 + 5); c.closePath(); c.fill();
-            c.beginPath(); c.moveTo(5 - tw, ty2 + 3); c.lineTo(5 + tw, ty2 + 3); c.lineTo(5, ty2 - 2); c.closePath(); c.fill();
-        }
-
-        // 8) россыпь горящих глаз — их больше двух, и это тревожит сильнее пары красных точек
+        // 3) линзированная дужка — свет с дальней стороны диска, перекинутый через ВЕРХ дыры
         c.save();
-        c.shadowColor = '#ff2b22';
-        c.shadowBlur = 15 * (1 + .35 * breathe + (agg ? .3 : 0));
-        c.fillStyle = '#ffecea';
-        var eyes = [[10, -126, 7, 3.4], [-3, -122, 5, 2.6], [16, -113, 4.5, 2.2], [-7, -112, 4, 2], [4, -132, 3, 1.5]];
-        if (agg) eyes.push([-18, -118, 3.4, 1.8]);
-        for (i = 0; i < eyes.length; i++) {
-            var e = eyes[i];
-            c.beginPath(); c.ellipse(e[0], e[1] + 1.5 * Math.sin(t * 3 + i), e[2], e[3], 0, 0, 6.3); c.fill();
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = 'rgba(255,236,198,' + (.5 * br) + ')';
+        c.lineWidth = 5.5;
+        c.beginPath(); c.ellipse(cx, cy - R * .05, R * 1.05, R * 1.16, 0, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+        c.strokeStyle = 'rgba(255,255,240,' + (.42 * br) + ')';
+        c.lineWidth = 2.4;
+        c.beginPath(); c.ellipse(cx, cy - R * .03, R * 1.0, R * 1.1, 0, Math.PI * 1.18, Math.PI * 1.82); c.stroke();
+        c.restore();
+
+        // 4) ГОРИЗОНТ СОБЫТИЙ — абсолютно чёрная сфера. Всё, что ближе, не возвращается.
+        var hg = c.createRadialGradient(cx - R * .28, cy - R * .28, R * .1, cx, cy, R * 1.02);
+        hg.addColorStop(0, '#000000');
+        hg.addColorStop(.8, '#000000');
+        hg.addColorStop(1, 'rgba(0,0,0,.97)');
+        c.fillStyle = hg;
+        c.beginPath(); c.arc(cx, cy, R, 0, 6.3); c.fill();
+
+        // 5) ПЕРЕДНЯЯ дужка диска — та часть кольца, что проходит ПЕРЕД низом дыры
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.translate(cx, cy);
+        c.rotate(-.17);
+        c.scale(1, .27);
+        c.strokeStyle = 'rgba(255,232,188,' + (.62 * br) + ')';
+        c.lineWidth = R * .3;
+        c.beginPath(); c.ellipse(0, 0, R * 1.16, R * 1.16, 0, .22, Math.PI - .22); c.stroke();
+        c.restore();
+
+        // 6) ФОТОННОЕ КОЛЬЦО — свет, обежавший дыру по краю горизонта
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.shadowColor = '#ffcf8a';
+        c.shadowBlur = 22 * br;
+        c.strokeStyle = 'rgba(255,246,224,' + (.92 * br) + ')';
+        c.lineWidth = 3.1;
+        c.beginPath(); c.arc(cx, cy, R * 1.015, 0, 6.3); c.stroke();
+        c.shadowBlur = 42 * br;
+        c.strokeStyle = 'rgba(255,190,110,' + (.32 * br) + ')';
+        c.lineWidth = 8;
+        c.beginPath(); c.arc(cx, cy, R * 1.02, 0, 6.3); c.stroke();
+        c.restore();
+
+        // 7) доплеровское усиление — сторона, летящая на игрока, светит холоднее и ярче
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        var dg2 = c.createLinearGradient(cx - R, cy, cx + R, cy);
+        dg2.addColorStop(0, 'rgba(120,160,255,0)');
+        dg2.addColorStop(.6, 'rgba(180,210,255,0)');
+        dg2.addColorStop(.84, 'rgba(210,228,255,' + (.14 * br) + ')');
+        dg2.addColorStop(1, 'rgba(235,244,255,' + (.26 * br) + ')');
+        c.fillStyle = dg2;
+        c.beginPath(); c.arc(cx, cy, R * 1.02, 0, 6.3); c.fill();
+        c.restore();
+
+        // 8) падающее вещество — струи, закручивающиеся спиралью внутрь, и искры на горизонте
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.lineCap = 'round';
+        for (i = 0; i < 14; i++) {
+            var s = (t * .55 + i / 14) % 1;
+            var rr = R * (2.5 - s * 1.55);
+            var aa = spin * 1.8 + i * 2.06 + s * 3.4;
+            var p1x = cx + Math.cos(aa) * rr, p1y = cy + Math.sin(aa) * rr * .28;
+            var p2x = cx + Math.cos(aa - .18) * (rr + 20), p2y = cy + Math.sin(aa - .18) * (rr + 20) * .28;
+            c.strokeStyle = 'rgba(255,' + (170 + (i % 3) * 25) + ',90,' + (.22 * br * s) + ')';
+            c.lineWidth = 1.4 + s;
+            c.beginPath(); c.moveTo(p2x, p2y); c.lineTo(p1x, p1y); c.stroke();
+        }
+        for (i = 0; i < 5; i++) {
+            var sp2 = (t * .9 + i * .37) % 1, sa = spin + i * 1.3;
+            c.fillStyle = 'rgba(255,240,210,' + (.5 * br * (1 - sp2)) + ')';
+            c.beginPath(); c.arc(cx + Math.cos(sa) * R * 1.03, cy + Math.sin(sa) * R * 1.03, 1.6 + (1 - sp2) * 1.6, 0, 6.3); c.fill();
         }
         c.restore();
 
         c.restore();
 
-        // 9) тень на полу — он будто высасывает свет из земли
+        // 9) тень на полу — он высасывает свет из самой земли
         c.fillStyle = 'rgba(0,0,0,' + (.6 * al) + ')';
-        c.beginPath(); c.ellipse(x, y, 150 * S * fit * size, 12 * S * fit, 0, 0, 6.3); c.fill();
+        c.beginPath(); c.ellipse(x, y, 160 * S * fit * size, 13 * S * fit, 0, 0, 6.3); c.fill();
     }
     function drawB100() {
         b100FxDraw();
