@@ -15928,6 +15928,8 @@ function draw0() {
             if (i >= 300) {
                 drawBCourt(i, top);
                 drawBExtra(i, top);
+                if (b100Ruin && b100Ruin[i])
+                    drawB100Ruin(i, top);
             }
             else {
                 drawRoom(i, h, top);
@@ -21567,12 +21569,13 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     var b100dk = 0;   // 0..1: насколько B-100 погасил свет вокруг (до полного мрака)
     var b100 = null, b100Ts = 1, b100Cd = 3, b100Ri = -1;
     function b100TS() { return (b100 && alive) ? b100Ts : 1; }
-    function b100Kill() { b100 = null; b100Omen = null; b100Ts = 1; b100Shake = 0; }
+    function b100Kill() { b100 = null; b100Omen = null; b100Ts = 1; b100Shake = 0; if (typeof b100Part !== 'undefined') b100Part.length = 0; }
     function b100Snd(k, v) {
         if (!ac())
             return;
         var n = AC.currentTime, out = AC.createGain(), lim = AC.createDynamicsCompressor(), ds = shaper(k === 'stopRoar' ? 12 : 7);
-        out.gain.value = k === 'stopRoar' ? 8 : k === 'roar' ? 5 : k === 'bell' ? 1.4 : k === 'tick' ? .5 * (v || 1) : 1.4;
+        // громкость событий: рывки (пролёт/удар/разрыв) и рёв — самые громкие, бьют по ушам
+        out.gain.value = k === 'impact' ? 9.5 : k === 'stopRoar' ? 9 : k === 'roar' ? 6.5 : k === 'pass' ? 6.5 : k === 'whoosh' ? 6 : k === 'unfreeze' ? 3.6 : k === 'freeze' ? 3 : k === 'bell' ? 1.4 : k === 'tick' ? 1.05 * (v || 1) : 1.6;
         lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .3;
         out.connect(lim); lim.connect(DST); ds.connect(out);
         function nzb(d, ty, f0, f1, t0, vv, q, dst) {
@@ -21584,6 +21587,18 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             g.gain.linearRampToValueAtTime(vv, n + t0 + Math.min(.06, d / 3));
             g.gain.exponentialRampToValueAtTime(.001, n + t0 + d);
             sr.connect(f); f.connect(g); g.connect(dst || out); sr.start(n + t0);
+        }
+        // ЗВУКОВОЙ ХЛОПОК: резкая атака, широкополосный треск + низкий «бум» — бьёт по ушам
+        function clap(t0, v) {
+            nzb(.09, 'highpass', 1900, 900, t0, v * 1.7, 1, out);
+            nzb(.24, 'lowpass', 1400, 170, t0, v * 2.4, .9, ds);
+            tone('sine', 160, 38, n + t0, .34, v * 1.7, out);
+        }
+        // КОРОТКИЙ ПЛАЗМЕННЫЙ РАЗРЫВ: резкий «треск» электрического пробоя воздуха
+        function tear(t0, v) {
+            nzb(.16, 'bandpass', 4400, 620, t0, v * 1.5, 2.6, ds);
+            nzb(.1, 'highpass', 2600, 5600, t0 + .012, v * 1.1, 1, ds);
+            tone('sawtooth', 980, 110, n + t0, .15, v * .55, ds);
         }
         // хриплое низкое рычание: пила с грубой амплитудной дрожью
         function grr(f0, f1, t0, d, vv, dst) {
@@ -21620,13 +21635,17 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             });
             g.connect(dst || out);
         }
-        // глитч-часы: тик, «баг»-заикание, лента
-        function tk(t0, f, v) { tone('square', f, f * .45, n + t0, .03, v, out); nzb(.04, 'highpass', 3000, 1500, t0, v * .6, 1, out); }
+        // ЖУТКИЙ ТИК: больше не «мультяшный пиксельный» бип — резкий щелчок воздуха + глухой удар в грудь
+        function tk(t0, f, v) {
+            nzb(.05, 'bandpass', Math.min(6500, f), Math.min(3400, f * .5), t0, v * 1.25, 2.4, ds);
+            nzb(.19, 'lowpass', 1150, 150, t0, v * 1.6, .8, out);
+            tone('sine', 118, 40, n + t0, .3, v * 1.35, out);
+        }
+        // ГЛИТЧ-ЗАИКАНИЕ: рваные шумовые вспышки (электрический сбой), без квадратных «пикселей»
         function stut(t0, d, v, f) {
-            var o = AC.createOscillator(), g = AC.createGain(), i, m = Math.floor(d / .028), tt;
-            o.type = 'square';
-            for (i = 0; i < m; i++) { tt = n + t0 + i * .028; o.frequency.setValueAtTime(f * (i % 3 ? 1 : 1.5) * (1 + (i * 7 % 5) * .3), tt); g.gain.setValueAtTime(i % 2 ? v : v * .15, tt); }
-            g.gain.setValueAtTime(.0001, n + t0 + d); o.connect(g); g.connect(ds); o.start(n + t0); o.stop(n + t0 + d + .02);
+            var i, m = Math.max(2, Math.round(d / .03)), dd = d / m;
+            for (i = 0; i < m; i++)
+                nzb(dd * .92, 'bandpass', Math.min(6000, f * (i % 2 ? 1 : 1.45)), Math.max(60, f * .38), i * dd, v * (i % 2 ? 1.2 : .55), 3, ds);
         }
         function swp(f0, f1, t0, d, v) { tone('sawtooth', f0, f1, n + t0, d, v, ds); }
         var i_, t_, iv_;
@@ -21634,12 +21653,14 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             growl(58, 0, 2.6, 1, ds); growl(87, .02, 2.6, .8, ds); growl(44, 0, 2.6, .9, ds);
             nzb(2.6, 'bandpass', 520, 150, 0, .9, 1.4, ds); nzb(.5, 'lowpass', 1000, 200, 0, 1.2, .7, ds);
             tone('sine', 42, 22, n, 2.7, 1.3, out);
+            clap(0, 1.1);
         }
         else if (k === 'stopRoar') {
             deaf175();
             growl(48, 0, 4.4, 1.2, ds); growl(72, 0, 4.4, 1, ds); growl(36, .05, 4.4, 1.1, ds); growl(110, .1, 4, .5, out);
             nzb(4.4, 'lowpass', 1300, 60, 0, 1.5, .7, ds); nzb(4.4, 'bandpass', 600, 140, 0, 1.2, 1.2, ds);
             tone('sine', 50, 14, n, 4.6, 1.4, out); tone('sine', 38, 12, n + .05, 4.6, 1.2, out);
+            clap(0, 1.5); tear(.03, 1.3);
         }
         else if (k === 'slowIn') {   // время тормозит: тики растягиваются и падают в тон, плёнка тормозит
             for (t_ = 0, iv_ = .05, i_ = 0; i_ < 13; i_++) { tk(t_, 1900 * Math.pow(.84, i_), .5); t_ += iv_; iv_ *= 1.28; }
@@ -21657,25 +21678,36 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         else if (k === 'unfreeze') { // время пошло: звон вверх, заикание, лавина тиков
             tone('sine', 3300, 5200, n, .5, .12, out); stut(.05, .28, .55, 1500); nzb(.25, 'highpass', 2500, 6000, .3, .8, 1, ds);
             for (i_ = 0; i_ < 8; i_++) tk(.55 + i_ * .06 * (1 - i_ * .08), 900 + i_ * 220, .45);
-            tone('square', 70, 260, n + .5, .2, .4, ds);
+            clap(.5, 1.1); tear(.56, .9);
         }
-        else if (k === 'pass') {     // пролёт: короткий сбой «тк-тк-кзт»
-            stut(0, .09, .35, 700 + Math.random() * 900); tk(.1, 2200, .4);
+        else if (k === 'pass') {     // РЫВОК-ПРОЛЁТ: короткий плазменный разрыв + хлопок + низкий удар
+            tear(0, 1.2); clap(.03, 1); stut(.06, .1, .6, 700 + Math.random() * 900);
+            nzb(.5, 'bandpass', 160, 2400, .01, .8, 1.1, ds); tone('sine', 60, 24, n + .08, .5, 1.1, out);
         }
         else if (k === 'whoosh') {
-            nzb(.5, 'bandpass', 180, 2600, 0, .7, 1.1, ds);
-            tone('sawtooth', 60, 200, n, .5, .3, ds);
+            nzb(.55, 'bandpass', 150, 3200, 0, 1.1, 1.2, ds);
+            nzb(.7, 'lowpass', 420, 80, .02, .8, .8, ds);
+            tone('sawtooth', 52, 190, n, .55, .5, ds);
+            tear(.14, .7);
         }
         else if (k === 'tick') {
-            tone('square', 1700, 800, n, .035, .35, out);
-            tone('sine', 60, 40, n, .12, .5, out);
+            // шаг незримого B-100: глухой тяжёлый удар, а не «пиксельный» писк
+            nzb(.06, 'bandpass', 820, 380, 0, 1.3, 2.6, ds);
+            nzb(.24, 'lowpass', 900, 120, 0, 1.5, .8, out);
+            tone('sine', 96, 34, n, .32, 1.25, out);
+        }
+        else if (k === 'impact') {   // столкновение на скорости света: плазменный разрыв + хлопок + рёв земли
+            clap(0, 1.5); tear(.02, 1.5);
+            growl(72, 0, 1.1, 1, ds); growl(46, .02, 1.5, 1.1, ds);
+            nzb(1.3, 'lowpass', 1700, 55, 0, 1.7, .7, ds); nzb(.5, 'bandpass', 500, 140, 0, 1.2, 1.2, ds);
+            tone('sine', 44, 17, n, 1.3, 1.7, out);
         }
         else if (k === 'bell') {
             // дальний надтреснутый колокол
             tone('sine', 98, 92, n, 4, .8, out);
             tone('sine', 247, 233, n, 3, .35, out);
             tone('sine', 371, 350, n, 2.2, .2, out);
-            tone('square', 98, 90, n, .2, .15, ds);
+            tone('triangle', 98, 90, n, .26, .22, ds);
         }
     }
     function b100Start() {
@@ -21687,7 +21719,8 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         seeB(2100);
         b100Snd('roar');
         b100Snd('slowIn');
-        vib([120, 60, 200]);
+        b100Shake = Math.max(b100Shake, 34);   // появление — резкий толчок экрана
+        vib([130, 55, 240, 50, 160]);
     }
     b100Start = gateW(b100Start, function () { return entOff(2100) || (adm.nsp && !admForce); });
     function b100Next() {
@@ -21759,8 +21792,13 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         }
         var b = b100;
         b.t += dt;
-        var base = b.ph === 'scream' ? 3 : b.ph === 'stop' ? 4 + 16 * Math.max(0, Math.min(1, 1 - Math.abs(p.x - b.x) / 1300)) : 0;
-        b100Shake = Math.max(base, b100Shake - dt * 70);
+        // СИЛЬНАЯ ТРЯСКА от B-100: максимальна в крик и при пролёте рядом с игроком.
+        // При остановке времени тряски нет — его выдаёт только приближение обломков (см. drawB100).
+        var prox = Math.max(0, 1 - Math.abs(p.x - b.x) / 1300);
+        var base = b.ph === 'scream' ? 7 + 13 * prox : (b.ph === 'fly' || b.ph === 'gap') ? 26 * prox : 0;
+        b100Shake = Math.max(base, b100Shake - dt * 60);
+        // после B-100 комнаты до комнаты игрока выжжены навсегда (см. drawB100Ruin)
+        b100RuinMark(RAt(p.x));
         if (b.ph === 'scream') {
             // время плавно замедляется, держится, потом возвращается
             var t = b.t;
@@ -21790,8 +21828,9 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             var lo = Math.min(prev, b.x), hi = Math.max(prev, b.x);
             if (b100Sweep(lo, hi)) {
                 boom175(0, 1);
-                b100Shake = 38;
-                vib([80, 40, 160]);
+                b100Snd('impact');         // рывок мимо/сквозь игрока — самый громкий и самый тряский момент
+                b100Shake = 60;
+                vib([140, 45, 260, 40, 180]);
                 if (!p.hid) {
                     die('B-100: настиг тебя', true);
                     return;
@@ -21815,7 +21854,9 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
                     return;
                 }
                 boom175(0, 1.2);
-                vib([120, 60, 200]);
+                b100Snd('impact');
+                b100Shake = 55;
+                vib([130, 55, 220, 45, 150]);
             }
             if (b.hit && b.x > p.x + 700) {
                 b100Snd('unfreeze');
@@ -21870,7 +21911,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     }
     // во время остановки времени игрок ничего не может сделать (в том числе спрятаться)
     act = (function (o) { return function () { if (b100 && b100.ph === 'stop' && alive) return; return o.apply(this, arguments); }; })(act);
-    reset = (function (o) { return function () { b100Kill(); b100Fx = []; b100Cd = 3; b100Ri = -1; return o.apply(this, arguments); }; })(reset);
+    reset = (function (o) { return function () { b100Kill(); b100Fx = []; b100Cd = 3; b100Ri = -1; b100Ruin = null; if (typeof b100Part !== 'undefined') b100Part.length = 0; return o.apply(this, arguments); }; })(reset);
     qk250 = (function (o) { return function () { var v = o(); return Math.max(v, (b100 && alive) ? b100Shake : 0); }; })(qk250);
     function b100Gear(c, x, y, r, a, n, col) {
         var i;
@@ -21944,8 +21985,22 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             mono.list.forEach(function (q) { b100Fx.push({ k: 'b25', x: q.x, hu: q.hu || 90, t: -d(q.x), L: 2.6, tb: .5 }); });
             mono = null; any = true;
         }
+        // B-60 — солнце в небе: гасим его вспышкой в экранных координатах (см. e.ox/e.oy/e.scr)
+        if (typeof bSun !== 'undefined' && bSun) {
+            b100Fx.push({ k: 'b60', ox: W * .8, oy: H * .24, scr: 1, t: 0, L: 2.4, tb: .35 });
+            bSun = null; any = true;
+        }
+        // B-135 — лозы на перемычке: срываются с крепления и осыпаются
+        if (typeof lianas !== 'undefined' && lianas) {
+            if (lianas.on) {
+                var lx135 = REnd(lianas.j);
+                b100Fx.push({ k: 'b135', x: lx135, t: -d(lx135), L: 2.6, tb: .5 });
+                any = true;
+            }
+            lianas = null;
+        }
         if (any)
-            b100Shake = Math.max(b100Shake, 22);
+            b100Shake = Math.max(b100Shake, 40);
     }
     function fxSp(e) {
         var P = e.pt, i, r = function (a, b) { return a + Math.random() * (b - a); };
@@ -21974,13 +22029,21 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             for (i = 0; i < 24; i++) c_(r(-e.hu, e.hu), r(-220, -20), r(-420, 420), r(-520, 80), r(5, 19), i % 3 ? '#171922' : '#737887', r(1, 2.2), 950);
             for (i = 0; i < 14; i++) l_(r(-e.hu, e.hu), r(-210, -30), r(-380, 380), r(-460, 60), r(12, 38), 3, '#353946', r(.8, 1.5), r(0, 6.3), r(-10, 10), 900);
         }
+        else if (e.k === 'b135') {
+            for (i = 0; i < 20; i++) c_(r(-26, 26), r(-4, 4), r(-360, 360), r(-260, 80), r(3, 9), i % 3 ? '#2f5a1c' : '#6b4a1e', r(1, 2), 1200);
+            for (i = 0; i < 16; i++) l_(r(-22, 22), r(-6, 2), r(-300, 300), r(-420, -60), r(18, 44), 3, i % 2 ? '#3d6a22' : '#243f14', r(1.2, 2.2), r(-1, 1), r(-9, 9), 900);
+        }
+        else if (e.k === 'b60') {
+            for (i = 0; i < 24; i++) c_(0, 0, r(-420, 420), r(-420, 420), r(3, 11), i % 3 ? '#ffe9a0' : '#ffb020', r(1, 2), 260);
+            for (i = 0; i < 10; i++) l_(0, 0, r(-360, 360), r(-360, 360), r(24, 60), 3, 'rgba(255,240,190,.7)', r(.8, 1.6), r(0, 6.3), r(-8, 8), 200);
+        }
     }
     function fxBody(c, e) {
         var t = e.t, u = 1 - t / e.tb, T = performance.now() / 1000, g, j = (Math.random() - .5) * 10 * (1 - u + .3);
         if (t >= e.tb) {
             if (t < e.tb + .14) {
                 var fa = 1 - (t - e.tb) / .14; g = c.createRadialGradient(0, -120, 5, 0, -120, 260 * (1.4 - fa));
-                g.addColorStop(0, e.k === 'b40' ? 'rgba(220,240,255,' + fa + ')' : e.k === 'b0' || e.k === 'b5' ? 'rgba(130,255,90,' + fa * .8 + ')' : e.k === 'b25' ? 'rgba(185,195,215,' + fa + ')' : 'rgba(255,60,40,' + fa + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
+                g.addColorStop(0, e.k === 'b40' ? 'rgba(220,240,255,' + fa + ')' : e.k === 'b0' || e.k === 'b5' ? 'rgba(130,255,90,' + fa * .8 + ')' : e.k === 'b25' ? 'rgba(185,195,215,' + fa + ')' : e.k === 'b60' ? 'rgba(255,236,150,' + fa + ')' : e.k === 'b135' ? 'rgba(120,200,90,' + fa * .8 + ')' : 'rgba(255,60,40,' + fa + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
                 c.fillStyle = g; c.beginPath(); c.arc(0, -120, 280, 0, 6.3); c.fill();
             }
             return;
@@ -22011,6 +22074,22 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
             c.strokeStyle = 'rgba(170,180,200,' + (.5 * u) + ')'; c.lineWidth = 3;
             c.beginPath(); c.moveTo(-e.hu * .2, -30); c.lineTo(0, -120 * u); c.lineTo(e.hu * .3, -190 * u); c.stroke();
         }
+        else if (e.k === 'b135') {
+            c.strokeStyle = 'rgba(58,88,38,' + u + ')'; c.lineWidth = 6 * u + 2; c.lineCap = 'round';
+            for (var bq = 0; bq < 5; bq++) {
+                var bx = (bq - 2) * 7;
+                c.beginPath(); c.moveTo(bx, 0); c.quadraticCurveTo(bx + Math.sin(t * 8 + bq) * 10, -80 * u, bx + Math.sin(t * 6 + bq) * 20, -170 * u); c.stroke();
+            }
+        }
+        else if (e.k === 'b60') {
+            g = c.createRadialGradient(0, 0, 4, 0, 0, 150 * u + 20);
+            g.addColorStop(0, 'rgba(255,250,210,' + (.9 * u) + ')');
+            g.addColorStop(.5, 'rgba(255,190,60,' + (.55 * u) + ')');
+            g.addColorStop(1, 'rgba(255,140,20,0)');
+            c.fillStyle = g; c.beginPath(); c.arc(0, 0, 150 * u + 20, 0, 6.3); c.fill();
+            c.strokeStyle = 'rgba(120,60,10,' + (.6 * u) + ')'; c.lineWidth = 3;
+            for (var sq = 0; sq < 7; sq++) { var sa = sq / 7 * 6.283 + t; c.beginPath(); c.moveTo(Math.cos(sa) * 20, Math.sin(sa) * 20); c.lineTo(Math.cos(sa) * (120 * u + 30), Math.sin(sa) * (120 * u + 30)); c.stroke(); }
+        }
     }
     function b100FxDraw() {
         if (!b100Fx.length)
@@ -22023,10 +22102,10 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
                 continue;
             if (e.t > e.L) { b100Fx.splice(i, 1); continue; }
             if (!e.on && e.t >= e.tb) { e.on = true; e.pt = []; fxSp(e); }
-            sx = X(e.x);
-            if (sx < -600 * S || sx > W + 600 * S)
+            sx = e.ox !== undefined ? e.ox : X(e.x);
+            if (e.ox === undefined && (sx < -600 * S || sx > W + 600 * S))
                 continue;
-            c.save(); c.translate(sx, floorY); c.scale(S, S);
+            c.save(); c.translate(sx, e.oy !== undefined ? e.oy : floorY); if (!e.scr) c.scale(S, S);
             fxBody(c, e);
             for (j = 0; e.pt && j < e.pt.length; j++) {
                 q = e.pt[j]; q.t += dt;
@@ -22069,7 +22148,7 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
     // тьма вокруг тела и тень на полу: он будто гасит свет
     function b100Dark(c, x, al) {
         c.save();
-        c.translate(x, floorY - 215 * S * b100Fit());
+        c.translate(x, floorY - 140 * S * b100Fit());
         c.scale(b100Fit(), 1.25 * b100Fit());
         var g = c.createRadialGradient(0, 0, 20 * S, 0, 0, 250 * S);
         g.addColorStop(0, 'rgba(0,0,0,' + (.82 * al) + ')'); g.addColorStop(.6, 'rgba(0,0,0,' + (.5 * al) + ')'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -22090,14 +22169,16 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         o = o || {};
         var fit = b100Fit(), size = o.size || 1, i, agg = o.aggressive;
         var breathe = .5 + .5 * Math.sin(t * 1.7);          // «дыхание» диска
-        var cx = 0, cy = -120;                              // центр дыры (локальные единицы)
+        var cx = 0, cy = 0;                                 // центр дыры = точка привязки (её и держим на уровне проходов)
         var R = 108 + 3.5 * Math.sin(t * 1.6);              // радиус горизонта событий
         var spin = t * 1.5;                                 // вращение диска
         var br = .82 + .18 * breathe + (agg ? .2 : 0);      // общая яркость (в агрессии — выше)
 
         c.save();
         c.globalAlpha = Math.min(1, al);
-        c.translate(x, y - 190 * S * fit);                  // локально y ≈ +190 — это пол
+        // Дыра летит ПО УРОВНЮ ПРОХОДОВ (низ дверей — floorY), а не над головой:
+        // центр опущен к самой двери, нижний край почти касается пола.
+        c.translate(x, y - 128 * S * fit);
         c.rotate(o.tilt || 0);
         c.scale((dir || 1) * S * fit * size, S * fit * size);
 
@@ -22225,6 +22306,87 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         c.fillStyle = 'rgba(0,0,0,' + (.6 * al) + ')';
         c.beginPath(); c.ellipse(x, y, 160 * S * fit * size, 13 * S * fit, 0, 0, 6.3); c.fill();
     }
+    // ВО ВРЕМЯ ОСТАНОВКИ ВРЕМЕНИ B-100 НЕВИДИМ. Единственная улика — медленно наползающие
+    // обломки разрушенных комнат: они струятся из его незримой туши прямо к игроку. Чем ближе
+    // он подходит, тем плотнее и ближе частицы. Ни вспышек, ни его самого — только обломки.
+    var b100Part = [], b100PartT = 0;
+    function b100StopParts(b) {
+        var now = performance.now() / 1000, dt = Math.min(.05, now - b100PartT);
+        if (dt < 0)
+            dt = 0;
+        b100PartT = now;
+        var near = Math.max(0, 1 - Math.abs(b.x - p.x) / 1500), c = ctx, i, q, sx, fade;
+        if (Math.random() < dt * (5 + 22 * near))
+            b100Part.push({
+                x: b.x + rnd(-120, 20), y: rnd(-320, -8),
+                vx: rnd(28, 74) + 46 * near, vy: rnd(-16, 16),
+                r: rnd(1.6, 5), l: rnd(1.4, 2.8), t: 0,
+                col: Math.random() < .5 ? '198,184,158' : '126,120,108'
+            });
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        for (i = b100Part.length - 1; i >= 0; i--) {
+            q = b100Part[i]; q.t += dt;
+            if (q.t > q.l || q.x > p.x + 200) { b100Part.splice(i, 1); continue; }
+            q.x += q.vx * dt; q.y += q.vy * dt;
+            sx = X(q.x);
+            if (sx < -40 || sx > W + 40)
+                continue;
+            fade = Math.sin(Math.min(1, q.t / q.l) * Math.PI);
+            c.fillStyle = 'rgba(' + q.col + ',' + ((.20 + .34 * near) * fade) + ')';
+            c.beginPath(); c.arc(sx, floorY + q.y * S, q.r * S, 0, 6.3); c.fill();
+        }
+        c.restore();
+    }
+    // ПОСЛЕ B-100 комнаты до комнаты игрока остаются уничтоженными навсегда.
+    var b100Ruin = null;
+    function b100RuinMark(upto) {
+        if (!b100Ruin)
+            b100Ruin = {};
+        for (var i = 300; i <= upto; i++)
+            b100Ruin[i] = 1;
+    }
+    // выжженная дотла комната двора B: обугленный мрак, трещины, обвалившиеся балки, тлеющие угольки
+    function drawB100Ruin(i, top) {
+        var c = ctx, x0 = X(RX(i)), w = RW(i) * S + 1, hh = floorY - top, v, cr, cx2, bx, bw, ex, ey, em;
+        c.save();
+        c.fillStyle = 'rgba(5,4,6,.74)';
+        c.fillRect(x0, 0, w, H);
+        // трещины в стенах и перекрытии (жёстко по индексу комнаты — без мерцания)
+        c.strokeStyle = 'rgba(0,0,0,.55)';
+        for (v = 0; v < 7; v++) {
+            cr = hrnd(i * 13 + v, 71 + v);
+            cx2 = x0 + cr * w;
+            c.lineWidth = (1 + cr * 2) * S;
+            c.beginPath();
+            c.moveTo(cx2, top + cr * hh * .3);
+            c.lineTo(cx2 + (hrnd(i, 140 + v) - .5) * 60 * S, top + hh * (.4 + cr * .5));
+            c.lineTo(cx2 + (hrnd(i, 150 + v) - .5) * 90 * S, floorY);
+            c.stroke();
+        }
+        // упавшие балки и обломки на полу
+        c.fillStyle = 'rgba(18,15,14,.95)';
+        for (v = 0; v < 6; v++) {
+            bx = x0 + hrnd(i * 7 + v, 200 + v) * w;
+            bw = (30 + hrnd(i, 210 + v) * 90) * S;
+            c.save(); c.translate(bx, floorY - 6 * S); c.rotate((hrnd(i, 220 + v) - .5) * .5);
+            c.fillRect(-bw * .5, -5 * S, bw, 9 * S);
+            c.restore();
+        }
+        // редкие тлеющие угольки
+        c.globalCompositeOperation = 'lighter';
+        for (v = 0; v < 4; v++) {
+            ex = x0 + hrnd(i * 5 + v, 300 + v) * w;
+            ey = floorY - hrnd(i, 310 + v) * 30 * S;
+            em = .12 + .1 * Math.sin(tt * 1.6 + i + v);
+            if (em <= 0)
+                continue;
+            c.fillStyle = 'rgba(255,120,30,' + em + ')';
+            c.beginPath(); c.arc(ex, ey, (1.4 + hrnd(i, 320 + v) * 1.6) * S, 0, 6.3); c.fill();
+        }
+        c.globalCompositeOperation = 'source-over';
+        c.restore();
+    }
     function drawB100() {
         b100FxDraw();
         var b = b100;
@@ -22247,7 +22409,9 @@ function hold(id, k) { var el = document.getElementById(id); ['pointerdown'].for
         var al = Math.min(1, b.a), vx = b.x, k2, n = 0;
         if (stopped) {
             // ПРИ ОСТАНОВКЕ ВРЕМЕНИ ИГРОК НЕ ВИДИТ B-100: мир застыл и выцвел (см. выше),
-            // монстр незримо подходит к игроку — слышен только его щелчок-шаг, но самого его нет.
+            // монстр незримо подходит к игроку. Единственная улика — медленно наползающие
+            // обломки разрушенных комнат, а не он сам.
+            b100StopParts(b);
             var st = B100.stopSpeed * B100TICK;
             n = Math.round((b.x - p.x) / st);
             if (b.stepN !== n) {
