@@ -11611,7 +11611,10 @@ function drawBExtra(i, top) {
                 c.stroke();
             }
             // особый предмет двора (паспорт)
-            if (Lq.prop)
+            // Пугало-предмет (BYP[8]) — та же фигура B-0, что и drawB0Fig. Во дворах, которые B-100
+            // уже выжег (b100Ruin) и во время его налёта (b100), оно уничтожено — не рисуем.
+            var scareProp = Lq.prop && Lq.prop.k === 8 && (b100 || (b100Ruin && b100Ruin[i]));
+            if (Lq.prop && !scareProp)
                 bProp(c, Lq.prop.k, sx0 + Lq.prop.x * S, floorY + 12 * S, S, sseed);
             // табличка с названием двора у калитки
             if (sec === 3) {
@@ -13024,13 +13027,16 @@ function drawBTraps(noFig) {
         var c = ctx;
         var r0f = Math.max(300, RAt(p.x) - 1), r1f = RAt(p.x) + 1;
         if (!noFig)
-            for (var rf = r0f; rf <= r1f; rf++)
+            for (var rf = r0f; rf <= r1f; rf++) {
                 // Комнаты, которые B-100 уже прошёл (выжженные, b100Ruin) и весь двор во время его
                 // налёта — пугало B-0 там уничтожено. Раньше фигуры рисовались всегда, из-за чего
-                // казалось, что B-100 пугало не трогает.
-                if (!b100 && !(b100Ruin && b100Ruin[rf]))
-                    drawB0Fig(rf);
+                // казалось, что B-100 пугало не трогает. Гейтим И фигуру (drawB0Fig), И её «место»
+                // с ритуальными кругами и соломой (drawB0Detail) — иначе пугало будто остаётся.
+                if (b100 || (b100Ruin && b100Ruin[rf]))
+                    continue;
+                drawB0Fig(rf);
                 try { drawB0Detail(rf); } catch (e) { }
+            }
         bTraps.forEach(function (tr) {
             var sx = X(tr.x), w = tr.w * S, warn = tr.t > 0, y0 = floorY;
             c.save();
