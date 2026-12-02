@@ -2035,10 +2035,23 @@ function b100Start(ri) {
         return;
     var lo = RX(ri) + 200, hi = REnd(ri) - 200;
     var from = (p.dir < 0) ? hi : lo;
-    bCry = { r0: ri, ph: 'scream', t: 0, x: from, dir: from >= hi ? -1 : 1, a: 0, k: 0, cross: 0, stopT: 0, stDur: 0, stopCd: 0, life: 0 };
+    bCry = { r0: ri, ph: 'scream', t: 0, x: from, dir: from >= hi ? -1 : 1, a: 0, k: 0, cross: 0, stopT: 0, stDur: 0, stopCd: 0, life: 0, flyT: 0 };
     seeB(2100);
     stinger();
     bOne('cry', from);
+}
+// УНИКАЛЬНАЯ СИСТЕМА СТОЛКНОВЕНИЯ B-100.
+// Обычная проверка «|x - игрок| < r» ломается на скорости света: за один кадр монстр
+// телепортируется сквозь игрока между кадрами, и точечный тест его просто не поймает.
+// Поэтому тестируем ВСЮ заметённую за кадр область:
+//   • если за кадр он пролетел меньше ширины комнаты — берём отрезок пути [prev; cur];
+//   • если больше (скорость света — всегда) — он прошил весь коридор [lo; hi] насквозь,
+//     значит удар засчитан, пока игрок вообще находится внутри этого коридора.
+function crySweep(prev, cur, lo, hi, span, traveled) {
+    if (traveled >= span)
+        return p.x + 26 >= lo && p.x - 26 <= hi;
+    var a = Math.min(prev, cur) - 26, b = Math.max(prev, cur) + 26;
+    return p.x >= a && p.x <= b;
 }
 function updCry(dt) {
     var m = bCry;
@@ -2063,13 +2076,23 @@ function updCry(dt) {
     }
     if (m.ph === 'fly') {
         m.k = 1;
-        var spd = (NM ? 300 : 235) * S, lo = RX(m.r0) + 120, hi = REnd(m.r0) - 120, prev = m.x - p.x;
-        m.x += m.dir * spd * dt;
-        if (m.x <= lo) { m.x = lo; m.dir = 1; }
-        else if (m.x >= hi) { m.x = hi; m.dir = -1; }
-        // пролёт мимо игрока: считаем и один раз бросаем — шанс остановки времени
-        var now = m.x - p.x;
-        if (prev * now < 0) {
+        // СКОРОСТЬ СВЕТА — 299 792 458 px/s (по приколу). Это именно пиксели, без множителя S.
+        var spd = 299792458;
+        var lo = RX(m.r0) + 120, hi = REnd(m.r0) - 120, span = hi - lo;
+        m.flyT += dt;
+        var prev = m.x, traveled = spd * dt;
+        // на такой скорости за кадр он пролетает тысячи комнат — заворачиваем позицию
+        // с отскоками от краёв, иначе мгновенно улетит в бесконечность.
+        var period = 2 * span;
+        var off = (m.x - lo) + m.dir * traveled;
+        off = ((off % period) + period) % period;
+        if (off > span) { off = period - off; m.dir = -1; }
+        else { m.dir = 1; }
+        m.x = lo + off;
+        // уникальная система столкновения (см. crySweep): ловим заметённую за кадр область,
+        // а не точку — иначе на скорости света он телепортируется сквозь игрока.
+        var hit = crySweep(prev, m.x, lo, hi, span, traveled);
+        if (hit) {
             m.cross++;
             if (m.stopCd <= 0) {
                 m.stopCd = NM ? 1.4 : 1.8;
@@ -2078,13 +2101,13 @@ function updCry(dt) {
                     return;
                 }
             }
+            if (!p.hid && alive) {
+                die('B-100: крик настиг тебя', true);
+                return;
+            }
         }
-        if (!p.hid && Math.abs(m.x - p.x) < 26 && alive) {
-            die('B-100: крик настиг тебя', true);
-            return;
-        }
-        // ушёл на комнату вперёд / слишком долго / достаточно пролётов — Крик улетает
-        if (RAt(p.x) - m.r0 >= 1 || m.life > 20 || m.cross > 4) {
+        // ушёл на комнату вперёд / слишком долго носится — Крик улетает
+        if (RAt(p.x) - m.r0 >= 1 || m.life > 20 || m.flyT > 7) {
             m.ph = 'out';
             m.t = 0;
         }
@@ -10708,6 +10731,9 @@ function cryNoisePat() {
 function drawCry() {
     var m = bCry;
     if (!m || !running || inMenu)
+        return;
+    // при остановке времени B-100 игрок его НЕ видит: мир статичен, а монстра нет
+    if (m.ph === 'stop')
         return;
     var c = ctx, x = X(m.x), base = floorY - 66 * S, k = m.k;
     if (x < -240 || x > W + 240)
